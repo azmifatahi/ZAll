@@ -1,0 +1,312 @@
+import type {
+  BankDetails,
+  GalleryItem,
+  Profile,
+  PublicBankDetails,
+  PublicProfile,
+  Session,
+  ShareMode,
+  UserFile,
+} from './types';
+
+// Minimal Supabase client over fetch (PostgREST + Auth + Storage REST APIs).
+// The anon key is safe to ship: ALL authorization is enforced by Postgres RLS.
+// The service_role key must NEVER appear in browser code.
+
+const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL ?? '';
+const ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY ?? '';
+const SESSION_KEY = 'zall_session';
+
+export const publicBaseUrl: string = (
+  import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin
+).replace(/\/+$/, '');
+
+export function profileUrl(username: string): string {
+  return `${publicBaseUrl}/u/${username}`;
+}
+
+export function loadSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(s: Session | null): void {
+  if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  bearer?: string,
+): Promise<T> {
+  const res = await fetch(`${SUPABASE_URL}${path}`, {
+    ...init,
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${bearer ?? ANON_KEY}`,
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+/* ------------------------------- Auth ------------------------------------ */
+
+interface AuthResponse {
+  access_token?: string;
+  refresh_token?: string;
+  user?: { id: string; email?: string };
+}
+
+async function fetchMe(accessToken: string): Promise<{ id: string; email: string }> {
+  const me = await request<{ id: string; email?: string }>('/auth/v1/user', {}, accessToken);
+  return { id: me.id, email: me.email ?? '' };
+}
+
+export async function signIn(email: string, password: string): Promise<Session> {
+  const body = await request<AuthResponse>(
+    '/auth/v1/token?grant_type=password',
+    { method: 'POST', body: JSON.stringify({ email, password }) },
+  );
+  if (!body.access_token) throw new Error('لم يتم الحصول على جلسة صالحة.');
+  const me = await fetchMe(body.access_token);
+  const session: Session = {
+    access_token: body.access_token,
+    refresh_token: body.refresh_token,
+    user_id: me.id,
+    email: me.email || email,
+  };
+  saveSession(session);
+  return session;
+}
+
+export async function signUp(email: string, password: string): Promise<Session> {
+  const body = await request<AuthResponse>('/auth/v1/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  // With "Confirm email" ON, Supabase returns a user but no access_token.
+  if (!body.access_token) {
+    throw new Error('تم إنشاء الحساب — تأكد من بريدك ثم سجل الدخول.');
+  }
+  const me = await fetchMe(body.access_token);
+  const session: Session = {
+    access_token: body.access_token,
+    refresh_token: body.refresh_token,
+    user_id: me.id,
+    email: me.email || email,
+  };
+  saveSession(session);
+  return session;
+}
+
+/* ------------------------------ Public ----------------------------------- */
+
+export async function getPublicProfile(username: string): Promise<PublicProfile | null> {
+  const rows = await request<PublicProfile[]>(
+    `/rest/v1/public_profiles?username=eq.${encodeURIComponent(username)}&limit=1`,
+  );
+  return rows[0] ?? null;
+}
+
+export async function getGallery(userId: string): Promise<GalleryItem[]> {
+  return request<GalleryItem[]>(
+    `/rest/v1/gallery_items?user_id=eq.${userId}&order=sort_order.asc`,
+  );
+}
+
+export async function getFiles(userId: string): Promise<UserFile[]> {
+  return request<UserFile[]>(
+    `/rest/v1/user_files?user_id=eq.${userId}&order=created_at.desc`,
+  );
+}
+
+export async function incrementView(username: string): Promise<void> {
+  try {
+    await request('/rest/v1/rpc/increment_view_count', {
+      method: 'POST',
+      body: JSON.stringify({ p_username: username, p_referrer: document.referrer || null }),
+    });
+  } catch {
+    /* analytics must never break the public page */
+  }
+}
+
+/** Bank details only if the owner set bank_reveal_mode = 'public'. */
+export async function getPublicBank(username: string): Promise<PublicBankDetails | null> {
+  const rows = await request<PublicBankDetails[]>('/rest/v1/rpc/get_public_bank_details', {
+    method: 'POST',
+    body: JSON.stringify({ p_username: username }),
+  });
+  return rows?.[0] ?? null;
+}
+
+/** Bank details only with a valid, unexpired temporary token. */
+export async function getTempBank(token: string): Promise<PublicBankDetails | null> {
+  const rows = await request<PublicBankDetails[]>('/rest/v1/rpc/get_temp_bank_details', {
+    method: 'POST',
+    body: JSON.stringify({ p_token: token }),
+  });
+  return rows?.[0] ?? null;
+}
+
+export async function usernameAvailable(username: string): Promise<boolean> {
+  return request<boolean>('/rest/v1/rpc/username_available', {
+    method: 'POST',
+    body: JSON.stringify({ p_username: username }),
+  });
+}
+
+/* ------------------------------- Owner ----------------------------------- */
+
+const ownerHeaders = (s: Session) => ({ bearer: s.access_token });
+
+export async function getMyProfile(s: Session): Promise<Profile | null> {
+  const rows = await request<Profile[]>(
+    `/rest/v1/profiles?id=eq.${s.user_id}&limit=1`,
+    {},
+    s.access_token,
+  );
+  return rows[0] ?? null;
+}
+
+export async function getMyBank(s: Session): Promise<BankDetails | null> {
+  const rows = await request<BankDetails[]>(
+    `/rest/v1/bank_details?user_id=eq.${s.user_id}&limit=1`,
+    {},
+    s.access_token,
+  );
+  return rows[0] ?? null;
+}
+
+export async function getMyModes(s: Session): Promise<ShareMode[]> {
+  return request<ShareMode[]>(
+    `/rest/v1/share_modes?user_id=eq.${s.user_id}&order=sort_order.asc`,
+    {},
+    s.access_token,
+  );
+}
+
+export async function upsertProfile(s: Session, p: Profile): Promise<Profile> {
+  const rows = await request<Profile[]>(
+    `/rest/v1/profiles?on_conflict=id`,
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify(p),
+    },
+    s.access_token,
+  );
+  return rows[0];
+}
+
+export async function upsertBank(s: Session, b: BankDetails): Promise<void> {
+  await request(
+    `/rest/v1/bank_details?on_conflict=user_id`,
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(b),
+    },
+    s.access_token,
+  );
+}
+
+export async function upsertModes(s: Session, modes: ShareMode[]): Promise<void> {
+  const payload = modes.map((m) => ({ ...m, user_id: s.user_id }));
+  await request(
+    `/rest/v1/share_modes?on_conflict=user_id,slug`,
+    {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(payload),
+    },
+    s.access_token,
+  );
+}
+
+export async function createTempShare(s: Session, minutes: number): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/create_temp_share`, {
+    method: 'POST',
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${s.access_token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_minutes: minutes }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const text = await res.text();
+  return text.replace(/^"|"$/g, '');
+}
+
+export async function uploadToStorage(
+  s: Session,
+  bucket: 'avatars' | 'gallery' | 'files',
+  file: File,
+): Promise<string> {
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  const path = `${s.user_id}/${crypto.randomUUID()}.${ext}`;
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${s.access_token}`,
+      'Content-Type': file.type || 'application/octet-stream',
+      'x-upsert': 'true',
+    },
+    body: file,
+  });
+  if (!res.ok) throw new Error(`فشل الرفع (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
+}
+
+export async function addGalleryItem(s: Session, imageUrl: string): Promise<void> {
+  await request(
+    '/rest/v1/gallery_items',
+    {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ user_id: s.user_id, image_url: imageUrl, caption: '' }),
+    },
+    s.access_token,
+  );
+}
+
+export async function addFileRecord(
+  s: Session,
+  fileName: string,
+  fileUrl: string,
+  fileType: string,
+  sizeBytes: number,
+): Promise<void> {
+  await request(
+    '/rest/v1/user_files',
+    {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        user_id: s.user_id,
+        file_name: fileName,
+        file_url: fileUrl,
+        file_type: fileType,
+        size_bytes: sizeBytes,
+      }),
+    },
+    s.access_token,
+  );
+}
+
+// kept for symmetry with request() call sites that pass owner options
+export { ownerHeaders };
