@@ -44,9 +44,10 @@ jobs:
           npm ci
           npm run build
 
+      # NOTE: GitHub Pages must be enabled ONCE manually in
+      # Settings -> Pages -> Source: "GitHub Actions"
+      # (the GITHUB_TOKEN cannot create a Pages site via API).
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - uses: actions/upload-pages-artifact@v3
         with:

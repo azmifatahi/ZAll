@@ -96,5 +96,5 @@ jobs:
               --title "ZAll Android — latest build" \
               --notes "Rolling debug build of the ZAll Android app (auto-published by CI on every push to main). Sideload the APK to try it; NFC features need a real Android device."
           fi
-          gh release upload "$TAG" \
-            "android/app/build/outputs/apk/debug/app-debug.apk#zall-debug.apk" --clobber
+          cp android/app/build/outputs/apk/debug/app-debug.apk /tmp/zall-debug.apk
+          gh release upload "$TAG" /tmp/zall-debug.apk --clobber
