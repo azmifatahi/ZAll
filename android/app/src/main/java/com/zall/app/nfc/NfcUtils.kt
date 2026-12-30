@@ -92,7 +92,11 @@ object NfcUtils {
             } finally {
                 formatable.close()
             }
-            Ndef.get(tag)?.connect()?.let { return it }
+            val reformatted = Ndef.get(tag)
+            if (reformatted != null) {
+                reformatted.connect()
+                return reformatted
+            }
         }
         return null
     }

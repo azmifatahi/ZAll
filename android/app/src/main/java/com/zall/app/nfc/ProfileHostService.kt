@@ -1,6 +1,7 @@
 package com.zall.app.nfc
 
 import android.nfc.cardemulation.HostApduService
+import android.os.Bundle
 import com.zall.app.BuildConfig
 import com.zall.app.data.SessionStore
 
@@ -34,9 +35,26 @@ class ProfileHostService : HostApduService() {
 
     private var selectedFile: Int = FILE_NONE
 
-    override fun processCommandApdu(commandApdu: ByteArray): ByteArray {
+    /**
+     * API 31+ entry point (the abstract method in the API 35 stub).
+     * The peer/framework dispatches by method signature at runtime.
+     */
+    override fun processCommandApdu(apdu: ByteArray, extras: Bundle?): ByteArray =
+        handleSafely(apdu)
+
+    /**
+     * Pre-API 31 entry point kept WITHOUT `override` on purpose: the API 35
+     * stub no longer declares the 1-arg method, but on devices running
+     * API < 31 the framework dispatches it virtually by signature — this
+     * method has the exact descriptor, so it is picked up there too.
+     */
+    @Suppress("unused")
+    fun processCommandApdu(commandApdu: ByteArray): ByteArray =
+        handleSafely(commandApdu)
+
+    private fun handleSafely(apdu: ByteArray): ByteArray {
         return try {
-            handle(commandApdu)
+            handle(apdu)
         } catch (e: Exception) {
             // Never crash the NFC stack on a malformed APDU.
             status(0x6F, 0x00)

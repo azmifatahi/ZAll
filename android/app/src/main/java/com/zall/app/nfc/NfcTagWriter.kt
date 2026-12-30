@@ -78,7 +78,7 @@ object NfcTagWriter {
             ?: return WriteResult(false, "كُتبت الشريحة لكن تعذّرت إعادة قراءتها للتحقق.")
         ndef.connect()
         try {
-            val stored = NfcUtils.extractFirstUri(ndef.queryNdefMessage())
+            val stored = NfcUtils.extractFirstUri(ndef.getNdefMessage())
             val matches = stored != null && normalize(stored) == normalize(expectedUrl)
             return if (matches) {
                 WriteResult(true, successMessage)
@@ -102,7 +102,7 @@ object NfcTagWriter {
             ?: return "هذه الشريحة ليست NDEF (لا تحتوي رسالة NDEF مقروءة)."
         ndef.connect()
         try {
-            val message = ndef.queryNdefMessage()
+            val message = ndef.getNdefMessage()
             ndef.close()
             val uri = NfcUtils.extractFirstUri(message)
             return buildString {
