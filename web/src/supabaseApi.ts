@@ -294,22 +294,73 @@ export async function createTempShare(s: Session, minutes: number): Promise<stri
   return text.replace(/^"|"$/g, '');
 }
 
+// Downscale phone photos (often 5-15 MB, sometimes HEIC) to a web-friendly
+// JPEG before upload so bucket limits never reject avatar/cover/gallery
+// images. Any decode failure falls back to the original file.
+async function compressImageToJpeg(file: File, maxDim = 1600): Promise<Blob | null> {
+  type Drawable = CanvasImageSource & { width: number; height: number; close?: () => void };
+  try {
+    let source: Drawable;
+    try {
+      source = (await createImageBitmap(file)) as Drawable;
+    } catch {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('image decode failed'));
+          el.src = url;
+        });
+        source = img as unknown as Drawable;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    const scale = Math.min(1, maxDim / Math.max(source.width, source.height));
+    const w = Math.max(1, Math.round(source.width * scale));
+    const h = Math.max(1, Math.round(source.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0, w, h);
+    source.close?.();
+    return await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.82),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function uploadToStorage(
   s: Session,
   bucket: 'avatars' | 'gallery' | 'files',
   file: File,
 ): Promise<string> {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  let body: Blob = file;
+  let mime = file.type || 'application/octet-stream';
+  let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  if ((bucket === 'avatars' || bucket === 'gallery') && file.type.startsWith('image/')) {
+    const jpeg = await compressImageToJpeg(file).catch(() => null);
+    if (jpeg) {
+      body = jpeg;
+      mime = 'image/jpeg';
+      ext = 'jpg';
+    }
+  }
   const path = `${s.user_id}/${crypto.randomUUID()}.${ext}`;
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: {
       apikey: ANON_KEY,
       Authorization: `Bearer ${s.access_token}`,
-      'Content-Type': file.type || 'application/octet-stream',
+      'Content-Type': mime,
       'x-upsert': 'true',
     },
-    body: file,
+    body,
   });
   if (!res.ok) throw new Error(`فشل الرفع (${res.status}): ${(await res.text()).slice(0, 200)}`);
   return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;

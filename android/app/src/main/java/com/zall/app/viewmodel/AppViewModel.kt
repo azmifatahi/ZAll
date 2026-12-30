@@ -1,6 +1,10 @@
 package com.zall.app.viewmodel
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.nfc.Tag
 import android.provider.OpenableColumns
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -368,21 +373,88 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return bytes to mime
     }
 
+    /**
+     * Decodes an image, applies EXIF rotation, downscales to [maxDimension]
+     * and re-encodes as JPEG. This fixes the classic "cover upload fails"
+     * cases: gallery originals over the storage size limit, HEIC photos,
+     * and huge PNGs — everything arrives as a small, universally accepted
+     * JPEG well under the bucket limits.
+     */
+    private suspend fun compressImage(uri: Uri, maxDimension: Int = 1600): ByteArray {
+        val ctx = getApplication<Application>()
+        return withContext(Dispatchers.IO) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                var w = bounds.outWidth
+                var h = bounds.outHeight
+                while (maxOf(w, h) / sample > maxDimension) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                var bitmap = ctx.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                } ?: throw Exception("تعذر قراءة الصورة المختارة")
+                // EXIF rotation (camera photos are often stored sideways)
+                try {
+                    val rotation = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        val exif = ExifInterface(input)
+                        when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                            ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90
+                            ExifInterface.ORIENTATION_ROTATE_180, ExifInterface.ORIENTATION_FLIP_VERTICAL -> 180
+                            ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270
+                            else -> 0
+                        }
+                    } ?: 0
+                    if (rotation != 0) {
+                        val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                        bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                    }
+                } catch (_: Exception) {
+                    // rotation is best-effort; upload proceeds unrotated
+                }
+                val scale = maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
+                val scaledBitmap = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                } else {
+                    bitmap
+                }
+                ByteArrayOutputStream().use { out ->
+                    scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    out.toByteArray()
+                }
+            } catch (e: Exception) {
+                // Fall back to the original bytes (e.g. exotic formats that
+                // BitmapFactory cannot decode on this device).
+                readUriBytesFallback(uri)
+            }
+        }
+    }
+
+    private fun readUriBytesFallback(uri: Uri): ByteArray {
+        val ctx = getApplication<Application>()
+        return ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw Exception("تعذر قراءة الصورة المختارة")
+    }
+
     fun uploadAvatarOrCover(uri: Uri, isCover: Boolean) {
         val s = _session.value ?: return
         val current = _profile.value ?: return
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val (bytes, mime) = readUri(uri)
-                val ext = backend.extensionForMime(mime) .takeIf { it != "bin" } ?: "jpg"
+                val bytes = compressImage(uri)
                 val url = backend.uploadObject(
                     token = s.accessToken,
                     userId = s.userId,
                     bucket = "avatars",
                     bytes = bytes,
-                    mimeType = mime ?: "image/jpeg",
-                    extension = ext,
+                    mimeType = "image/jpeg",
+                    extension = "jpg",
                 )
                 val updated = if (isCover) current.copy(coverUrl = url) else current.copy(avatarUrl = url)
                 val saved = backend.upsertProfile(s.accessToken, updated)
@@ -401,10 +473,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val (bytes, mime) = readUri(uri)
-                val ext = backend.extensionForMime(mime)
+                val bytes = compressImage(uri)
                 val url = backend.uploadObject(
-                    s.accessToken, s.userId, "gallery", bytes, mime ?: "image/jpeg", ext,
+                    s.accessToken, s.userId, "gallery", bytes, "image/jpeg", "jpg",
                 )
                 backend.addGalleryItem(
                     s.accessToken,

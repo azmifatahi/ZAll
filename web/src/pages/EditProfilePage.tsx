@@ -22,6 +22,12 @@ import {
   upsertProfile,
   usernameAvailable,
 } from '../supabaseApi';
+import {
+  AtSignIcon, BankIcon, BriefcaseIcon, CardIcon, CheckIcon, CodeIcon, EditIcon,
+  EyeIcon, FacebookIcon, FileIcon, GlobeIcon, ImageIcon, InstagramIcon, LinkIcon,
+  LinkedInIcon, LockIcon, MailIcon, MapPinIcon, PhoneIcon, QrIcon, ShareIcon,
+  TelegramIcon, UserIcon, WhatsAppIcon, XIcon,
+} from '../icons';
 
 /**
  * "Web profile builder" — the data-entry link.
@@ -85,7 +91,7 @@ function Toggle({
   return (
     <div className="toggle-row">
       <div>
-        <div className="t-label">{label}</div>
+        <div className="t-label"><span className="lbl-ic"><EyeIcon size={18} /></span>{label}</div>
         {desc && <div className="t-desc">{desc}</div>}
       </div>
       <label className="switch">
@@ -283,7 +289,7 @@ export default function EditProfilePage() {
           <a href={`${publicBaseUrl}/`}>الرئيسية</a>
         </header>
         <div className="form-card">
-          <h2>أنشئ حسابك أو سجل الدخول</h2>
+          <h2 className="sec-title"><span className="sec-ic"><LockIcon size={20} /></span>أنشئ حسابك أو سجل الدخول</h2>
           <p style={{ color: '#475569', lineHeight: 1.8 }}>
             هذه صفحة تعبئة بيانات البروفايل على الويب. بعد الدخول ستختار اسم
             المستخدم (يظهر في رابط NFC/QR) وتملأ كل الحقول.
@@ -305,11 +311,11 @@ export default function EditProfilePage() {
           </button>
           <p style={{ textAlign: 'center', color: '#64748b', margin: '0 0 14px' }}>أو تابع بالبريد الإلكتروني</p>
           <div className="field">
-            <label>البريد الإلكتروني</label>
+            <label className="lbl-row"><span className="lbl-ic"><MailIcon size={18} /></span>البريد الإلكتروني</label>
             <input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="field">
-            <label>كلمة المرور</label>
+            <label className="lbl-row"><span className="lbl-ic"><LockIcon size={18} /></span>كلمة المرور</label>
             <input type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {err && <div className="error-box">{err}</div>}
@@ -358,9 +364,9 @@ export default function EditProfilePage() {
 
       {/* Identity */}
       <div className="form-card">
-        <h2>البيانات الأساسية</h2>
+        <h2 className="sec-title"><span className="sec-ic"><UserIcon size={20} /></span>البيانات الأساسية</h2>
         <div className="field">
-          <label>اسم المستخدم <span className="hint">(أحرف إنجليزية صغيرة وأرقام و _ — min 3)</span></label>
+          <label className="lbl-row"><span className="lbl-ic"><AtSignIcon size={18} /></span>اسم المستخدم <span className="hint">(أحرف إنجليزية صغيرة وأرقام و _ — min 3)</span></label>
           <input type="text" dir="ltr" value={profile.username} onChange={(e) => set({ username: e.target.value.toLowerCase() })} placeholder="e.g. azmi" />
           <button className="btn secondary" type="button" onClick={() => void checkUsername()} style={{ marginTop: 8, padding: '8px 18px' }}>
             تحقق من التوفر
@@ -368,25 +374,25 @@ export default function EditProfilePage() {
         </div>
         <div className="two-col">
           <div className="field">
-            <label>الاسم الظاهر</label>
+            <label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>الاسم الظاهر</label>
             <input type="text" value={profile.display_name} onChange={(e) => set({ display_name: e.target.value })} />
           </div>
           <div className="field">
-            <label>البريد العام (اختياري)</label>
+            <label className="lbl-row"><span className="lbl-ic"><MailIcon size={18} /></span>البريد العام (اختياري)</label>
             <input type="email" dir="ltr" value={profile.public_email ?? ''} onChange={(e) => set({ public_email: e.target.value })} />
           </div>
         </div>
         <div className="field">
-          <label>النبذة</label>
+          <label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>النبذة</label>
           <textarea value={profile.bio} onChange={(e) => set({ bio: e.target.value })} />
         </div>
         <div className="two-col">
           <div className="field">
-            <label>الصورة الشخصية</label>
+            <label className="lbl-row"><span className="lbl-ic"><ImageIcon size={18} /></span>الصورة الشخصية</label>
             <input type="file" accept="image/*" onChange={(e) => void uploadPhoto('avatar_url', e.target.files?.[0])} />
           </div>
           <div className="field">
-            <label>صورة الغلاف</label>
+            <label className="lbl-row"><span className="lbl-ic"><ImageIcon size={18} /></span>صورة الغلاف</label>
             <input type="file" accept="image/*" onChange={(e) => void uploadPhoto('cover_url', e.target.files?.[0])} />
           </div>
         </div>
@@ -394,40 +400,40 @@ export default function EditProfilePage() {
 
       {/* Contact & socials */}
       <div className="form-card">
-        <h2>التواصل والسوشيال</h2>
+        <h2 className="sec-title"><span className="sec-ic"><ShareIcon size={20} /></span>التواصل والسوشيال</h2>
         <div className="two-col">
           <div className="field">
-            <label>واتساب <span className="hint">(بصيغة دولية — سيظهر زر wa.me)</span></label>
+            <label className="lbl-row"><span className="lbl-ic"><WhatsAppIcon size={18} /></span>واتساب <span className="hint">(بصيغة دولية — سيظهر زر wa.me)</span></label>
             <input type="tel" dir="ltr" value={profile.whatsapp ?? ''} onChange={(e) => set({ whatsapp: e.target.value })} placeholder="2010xxxxxxxx" />
           </div>
           <div className="field">
-            <label>رقم الهاتف</label>
+            <label className="lbl-row"><span className="lbl-ic"><PhoneIcon size={18} /></span>رقم الهاتف</label>
             <input type="tel" dir="ltr" value={profile.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
           </div>
         </div>
         <div className="two-col">
           <div className="field">
-            <label>العنوان (نص للعرض)</label>
+            <label className="lbl-row"><span className="lbl-ic"><MapPinIcon size={18} /></span>العنوان (نص للعرض)</label>
             <input type="text" value={profile.location_label ?? ''} onChange={(e) => set({ location_label: e.target.value })} placeholder="المنزل — التجمع الخامس" />
           </div>
           <div className="field">
-            <label>رابط Google Maps</label>
+            <label className="lbl-row"><span className="lbl-ic"><GlobeIcon size={18} /></span>رابط Google Maps</label>
             <input type="text" dir="ltr" value={profile.location_url ?? ''} onChange={(e) => set({ location_url: e.target.value })} />
           </div>
         </div>
         <div className="two-col">
-          <div className="field"><label>Instagram</label><input type="text" dir="ltr" value={profile.instagram ?? ''} onChange={(e) => set({ instagram: e.target.value })} /></div>
-          <div className="field"><label>X (Twitter)</label><input type="text" dir="ltr" value={profile.x_handle ?? ''} onChange={(e) => set({ x_handle: e.target.value })} /></div>
-          <div className="field"><label>LinkedIn</label><input type="text" dir="ltr" value={profile.linkedin ?? ''} onChange={(e) => set({ linkedin: e.target.value })} /></div>
-          <div className="field"><label>Facebook</label><input type="text" dir="ltr" value={profile.facebook ?? ''} onChange={(e) => set({ facebook: e.target.value })} /></div>
-          <div className="field"><label>Telegram</label><input type="text" dir="ltr" value={profile.telegram ?? ''} onChange={(e) => set({ telegram: e.target.value })} /></div>
-          <div className="field"><label>الموقع الشخصي</label><input type="text" dir="ltr" value={profile.website ?? ''} onChange={(e) => set({ website: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><InstagramIcon size={18} /></span>Instagram</label><input type="text" dir="ltr" value={profile.instagram ?? ''} onChange={(e) => set({ instagram: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><XIcon size={18} /></span>X (Twitter)</label><input type="text" dir="ltr" value={profile.x_handle ?? ''} onChange={(e) => set({ x_handle: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><LinkedInIcon size={18} /></span>LinkedIn</label><input type="text" dir="ltr" value={profile.linkedin ?? ''} onChange={(e) => set({ linkedin: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><FacebookIcon size={18} /></span>Facebook</label><input type="text" dir="ltr" value={profile.facebook ?? ''} onChange={(e) => set({ facebook: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><TelegramIcon size={18} /></span>Telegram</label><input type="text" dir="ltr" value={profile.telegram ?? ''} onChange={(e) => set({ telegram: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><GlobeIcon size={18} /></span>الموقع الشخصي</label><input type="text" dir="ltr" value={profile.website ?? ''} onChange={(e) => set({ website: e.target.value })} /></div>
         </div>
       </div>
 
       {/* Privacy toggles */}
       <div className="form-card">
-        <h2>مفاتيح الخصوصية</h2>
+        <h2 className="sec-title"><span className="sec-ic"><EyeIcon size={20} /></span>مفاتيح الخصوصية</h2>
         <p style={{ color: '#475569', lineHeight: 1.8, marginTop: 0 }}>
           الحقول المطفأة لا تُرسل أصلاً للصفحة العامة (تُحجب على الخادم)،
           حتى لو حاول أحد قراءة قاعدة البيانات.
@@ -442,19 +448,19 @@ export default function EditProfilePage() {
 
       {/* Bank */}
       <div className="form-card">
-        <h2>الحساب البنكي / التحويل</h2>
+        <h2 className="sec-title"><span className="sec-ic"><BankIcon size={20} /></span>الحساب البنكي / التحويل</h2>
         <div className="notice">
           هذه البيانات محفوظة في جدول منفصل مقيد بحسابك فقط — الصفحة العامة
           لا تستطيع قراءتها نهائياً إلا بالوضع الذي تختاره بالأسفل.
         </div>
         <div className="two-col" style={{ marginTop: 14 }}>
-          <div className="field"><label>اسم البنك</label><input type="text" value={bank.bank_name ?? ''} onChange={(e) => setBankField({ bank_name: e.target.value })} /></div>
-          <div className="field"><label>اسم صاحب الحساب</label><input type="text" value={bank.account_holder ?? ''} onChange={(e) => setBankField({ account_holder: e.target.value })} /></div>
-          <div className="field"><label>رقم الحساب</label><input type="text" dir="ltr" value={bank.account_number ?? ''} onChange={(e) => setBankField({ account_number: e.target.value })} /></div>
-          <div className="field"><label>SWIFT / BIC</label><input type="text" dir="ltr" value={bank.swift_code ?? ''} onChange={(e) => setBankField({ swift_code: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><BankIcon size={18} /></span>اسم البنك</label><input type="text" value={bank.bank_name ?? ''} onChange={(e) => setBankField({ bank_name: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>اسم صاحب الحساب</label><input type="text" value={bank.account_holder ?? ''} onChange={(e) => setBankField({ account_holder: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>رقم الحساب</label><input type="text" dir="ltr" value={bank.account_number ?? ''} onChange={(e) => setBankField({ account_number: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><CodeIcon size={18} /></span>SWIFT / BIC</label><input type="text" dir="ltr" value={bank.swift_code ?? ''} onChange={(e) => setBankField({ swift_code: e.target.value })} /></div>
         </div>
-        <div className="field"><label>IBAN</label><input type="text" dir="ltr" value={bank.iban ?? ''} onChange={(e) => setBankField({ iban: e.target.value })} /></div>
-        <div className="field"><label>ملاحظات الدفع</label><input type="text" value={bank.notes ?? ''} onChange={(e) => setBankField({ notes: e.target.value })} placeholder="مثال: اكتب اسمك في مرجع التحويل" /></div>
+        <div className="field"><label className="lbl-row"><span className="lbl-ic"><LinkIcon size={18} /></span>IBAN</label><input type="text" dir="ltr" value={bank.iban ?? ''} onChange={(e) => setBankField({ iban: e.target.value })} /></div>
+        <div className="field"><label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>ملاحظات الدفع</label><input type="text" value={bank.notes ?? ''} onChange={(e) => setBankField({ notes: e.target.value })} placeholder="مثال: اكتب اسمك في مرجع التحويل" /></div>
 
         <label style={{ fontWeight: 700, display: 'block', margin: '16px 0 8px' }}>من يرى بيانات البنك؟</label>
         {(
@@ -484,7 +490,7 @@ export default function EditProfilePage() {
 
       {/* Share modes */}
       <div className="form-card">
-        <h2>أوضاع المشاركة</h2>
+        <h2 className="sec-title"><span className="sec-ic"><BriefcaseIcon size={20} /></span>أوضاع المشاركة</h2>
         <p style={{ color: '#475569', lineHeight: 1.8 }}>
           الوضع النشط هو ما يُبثّ عند اللمس. «شخصي» و«عمل» افتراضيان — عدّل
           ظهور الحقول لكل وضع من التطبيق (تفصيل كامل لكل وضع)، ومن هنا اختر النشط:
@@ -508,13 +514,13 @@ export default function EditProfilePage() {
 
       {/* Media uploads */}
       <div className="form-card">
-        <h2>الصور والملفات</h2>
+        <h2 className="sec-title"><span className="sec-ic"><ImageIcon size={20} /></span>الصور والملفات</h2>
         <div className="field">
-          <label>أضف صورة للمعرض</label>
+          <label className="lbl-row"><span className="lbl-ic"><ImageIcon size={18} /></span>أضف صورة للمعرض</label>
           <input type="file" accept="image/*" onChange={(e) => void uploadGallery(e.target.files?.[0])} />
         </div>
         <div className="field">
-          <label>ارفع ملفاً (PDF / مستندات)</label>
+          <label className="lbl-row"><span className="lbl-ic"><FileIcon size={18} /></span>ارفع ملفاً (PDF / مستندات)</label>
           <input type="file" onChange={(e) => void uploadFile(e.target.files?.[0])} />
           <span className="hint">سيظهر في قسم «الملفات» بالبروفايل العام ما لم تُطفئه بمفتاح الخصوصية.</span>
         </div>
@@ -522,19 +528,19 @@ export default function EditProfilePage() {
 
       <div className="cta-row" style={{ marginTop: 22 }}>
         <button className="btn" disabled={busy} onClick={() => void saveAll()}>
-          {busy ? 'جارٍ الحفظ…' : 'حفظ كل شيء'}
+          <CheckIcon size={19} />{busy ? 'جارٍ الحفظ…' : 'حفظ كل شيء'}
         </button>
         {profile.username && (
           <a className="btn secondary" href={profileUrl(profile.username)} target="_blank" rel="noreferrer">
-            عرض بروفايلي العام
+            <EyeIcon size={19} />عرض بروفايلي العام
           </a>
         )}
       </div>
 
       {qr && profile.username && (
         <section className="section qr-box">
-          <h2>QR بروفايلك</h2>
-          <img src={qr} alt="QR Code" />
+          <h2 className="sec-title" style={{ justifyContent: 'center' }}><span className="sec-ic"><QrIcon size={20} /></span>QR بروفايلك</h2>
+          <div className="qr-img-wrap"><img className="qr-img" src={qr} alt="QR Code" /></div>
           <div className="url">{profileUrl(profile.username)}</div>
           <p style={{ color: '#475569' }}>الصقه/اطبعه أو شاركه كبديل فوري للـ NFC (ومهم على iPhone).</p>
         </section>

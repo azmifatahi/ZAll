@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QR glyph: three finder squares + data dots (brand violet). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,4 h6 v6 h-6 z M14,4 h6 v6 h-6 z M4,14 h6 v6 h-6 z"
+        android:strokeColor="#6D28D9"
+        android:strokeWidth="2"
+        android:fillColor="#00000000" />
+    <path
+        android:fillColor="#6D28D9"
+        android:pathData="M14,14 h2.6 v2.6 H14 z M18,18 h2.6 v2.6 H18 z M14,19 h2 v2 h-2 z M19,14 h2 v2 h-2 z" />
+    <path
+        android:fillColor="#6D28D9"
+        android:pathData="M5.8,5.8 h2.4 v2.4 H5.8 z M15.8,5.8 h2.4 v2.4 h-2.4 z M5.8,15.8 h2.4 v2.4 H5.8 z" />
+</vector>
