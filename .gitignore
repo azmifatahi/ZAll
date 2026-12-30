@@ -1,0 +1,31 @@
+# OS / Editor
+.DS_Store
+*.iml
+.idea/
+.vscode/
+
+# Secrets — never commit real keys
+.env
+.env.local
+web/.env
+web/.env.local
+android/local.properties
+*.keystore
+keystore.properties
+
+# Android
+android/.gradle/
+android/app/build/
+android/build/
+android/captures/
+.gradle/
+build/
+
+# Web
+node_modules/
+web/dist/
+web/node_modules/
+
+# Supabase local
+supabase/.branches/
+supabase/.temp/

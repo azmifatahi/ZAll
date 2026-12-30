@@ -1,0 +1,445 @@
+package com.zall.app.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import android.nfc.Tag
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.zall.app.data.Backend
+import com.zall.app.data.BankDto
+import com.zall.app.data.EmailConfirmationRequired
+import com.zall.app.data.ProfileDto
+import com.zall.app.data.Session
+import com.zall.app.data.SessionStore
+import com.zall.app.data.ShareModeDto
+import com.zall.app.data.UserFileDto
+import com.zall.app.nfc.NfcTagWriter
+import com.zall.app.util.ZallUrls
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class NfcAction { WRITE, READ }
+
+/**
+ * Single-app ViewModel (MVVM): owns session, profile, bank, modes, gallery,
+ * files and stats; all IO goes through [Backend]. UI screens stay dumb and
+ * render this state. Errors surface via callbacks (inline text) or [message]
+ * (snackbar) so nothing fails silently.
+ */
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val store = SessionStore(application)
+    private val backend = Backend(application)
+
+    private val _session = MutableStateFlow<Session?>(store.loadSession())
+    val session: StateFlow<Session?> = _session
+
+    private val _profile = MutableStateFlow<ProfileDto?>(null)
+    val profile: StateFlow<ProfileDto?> = _profile
+
+    private val _bank = MutableStateFlow<BankDto?>(null)
+    val bank: StateFlow<BankDto?> = _bank
+
+    private val _modes = MutableStateFlow<List<ShareModeDto>>(emptyList())
+    val modes: StateFlow<List<ShareModeDto>> = _modes
+
+    private val _gallery = MutableStateFlow<List<com.zall.app.data.GalleryItemDto>>(emptyList())
+    val gallery: StateFlow<List<com.zall.app.data.GalleryItemDto>> = _gallery
+
+    private val _files = MutableStateFlow<List<UserFileDto>>(emptyList())
+    val files: StateFlow<List<UserFileDto>> = _files
+
+    private val _viewEvents = MutableStateFlow<List<com.zall.app.data.ViewEventDto>>(emptyList())
+    val viewEvents: StateFlow<List<com.zall.app.data.ViewEventDto>> = _viewEvents
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+
+    private val _pendingNfcAction = MutableStateFlow<NfcAction?>(null)
+    val pendingNfcAction: StateFlow<NfcAction?> = _pendingNfcAction
+
+    private val _nfcReadResult = MutableStateFlow<String?>(null)
+    val nfcReadResult: StateFlow<String?> = _nfcReadResult
+
+    fun consumeMessage() {
+        _message.value = null
+    }
+
+    // ------------------------------------------------------------------- Auth
+
+    fun login(email: String, password: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val s = backend.signIn(email.trim(), password)
+                store.saveSession(s)
+                _session.value = s
+                loadAll()
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل تسجيل الدخول")
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun register(email: String, password: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val s = backend.signUp(email.trim(), password)
+                store.saveSession(s)
+                _session.value = s
+                loadAll()
+            } catch (e: EmailConfirmationRequired) {
+                onError(e.message ?: "أكّد بريدك ثم سجل الدخول")
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل إنشاء الحساب")
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun logout() {
+        store.clearSession()
+        _session.value = null
+        _profile.value = null
+        _bank.value = null
+        _modes.value = emptyList()
+        _gallery.value = emptyList()
+        _files.value = emptyList()
+        _viewEvents.value = emptyList()
+    }
+
+    // ------------------------------------------------------------------ Load
+
+    fun loadAll() {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val p = backend.getProfile(s.accessToken, s.userId)
+                // First run: keep a local draft; it becomes a real row on Save.
+                _profile.value = p ?: ProfileDto(id = s.userId)
+                _bank.value = backend.getBank(s.accessToken, s.userId)
+                    ?: BankDto(userId = s.userId)
+                _modes.value = backend.getModes(s.accessToken, s.userId)
+                _gallery.value = backend.getGallery(s.accessToken, s.userId)
+                _files.value = backend.getFiles(s.accessToken, s.userId)
+                refreshNfcCache()
+            } catch (e: Exception) {
+                _message.value = "تعذر تحميل البيانات: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun loadStats() {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            try {
+                _viewEvents.value = backend.getViewEvents(s.accessToken, s.userId)
+            } catch (_: Exception) {
+                // stats are best-effort
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Save
+
+    fun saveProfile(
+        draft: ProfileDto,
+        bankDraft: BankDto?,
+        onDone: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val s = _session.value ?: return onError("لا توجد جلسة مسجلة")
+        if (!ZallUrls.isValidUsername(draft.username)) {
+            return onError("اسم المستخدم يجب أن يكون 3-30 حرفاً: حروف إنجليزية صغيرة وأرقام و _ فقط")
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val saved = backend.upsertProfile(s.accessToken, draft)
+                if (bankDraft != null) backend.upsertBank(s.accessToken, bankDraft)
+                _profile.value = saved
+                _bank.value = bankDraft ?: _bank.value
+                _modes.value = backend.getModes(s.accessToken, s.userId)
+                refreshNfcCache()
+                onDone("تم حفظ البروفايل بنجاح")
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل الحفظ")
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    /** Keeps the HCE cache in sync with the CURRENTLY BROADCAST url. */
+    fun refreshNfcCache() {
+        val username = _profile.value?.username?.trim().orEmpty()
+        if (username.isNotEmpty()) {
+            store.saveNfcProfileUrl(ZallUrls.profileUrl(username))
+        }
+    }
+
+    fun profileUrl(): String? =
+        _profile.value?.username?.takeIf { it.isNotBlank() }
+            ?.let { ZallUrls.profileUrl(it) }
+
+    fun setActiveMode(slug: String, onError: (String) -> Unit = {}) {
+        val s = _session.value ?: return
+        val current = _profile.value ?: return
+        viewModelScope.launch {
+            try {
+                backend.setActiveMode(s.accessToken, s.userId, slug)
+                _profile.value = current.copy(activeModeSlug = slug)
+                refreshNfcCache()
+                _message.value = "الوضع النشط الآن: $slug — سيظهر عند اللمس"
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل تبديل الوضع")
+            }
+        }
+    }
+
+    fun saveMode(mode: ShareModeDto, onDone: () -> Unit, onError: (String) -> Unit) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            try {
+                backend.upsertMode(
+                    s.accessToken,
+                    mode.copy(userId = s.userId),
+                )
+                _modes.value = backend.getModes(s.accessToken, s.userId)
+                onDone()
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل حفظ الوضع")
+            }
+        }
+    }
+
+    fun deleteMode(modeId: String, onError: (String) -> Unit = {}) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            try {
+                backend.deleteMode(s.accessToken, modeId)
+                _modes.value = backend.getModes(s.accessToken, s.userId)
+                _message.value = "تم حذف الوضع"
+            } catch (e: Exception) {
+                onError(e.message ?: "فشل الحذف")
+            }
+        }
+    }
+
+    /** Creates a server-side temporary bank-share token (10 min default). */
+    fun createTempShareLink(minutes: Int = 10, onResult: (link: String?, error: String?) -> Unit) {
+        val s = _session.value ?: return onResult(null, "لا توجد جلسة مسجلة")
+        val url = profileUrl() ?: return onResult(null, "احفظ اسم المستخدم أولاً")
+        viewModelScope.launch {
+            try {
+                val token = backend.createTempShare(s.accessToken, minutes)
+                onResult("$url?t=$token", null)
+            } catch (e: Exception) {
+                onResult(null, e.message ?: "فشل إنشاء الرابط المؤقت")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Media
+
+    private suspend fun readUri(uri: Uri): Pair<ByteArray, String?> {
+        val ctx = getApplication<Application>()
+        val mime = ctx.contentResolver.getType(uri)
+        val bytes = withContext(Dispatchers.IO) {
+            ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw Exception("تعذر قراءة الملف المختار")
+        }
+        return bytes to mime
+    }
+
+    fun uploadAvatarOrCover(uri: Uri, isCover: Boolean) {
+        val s = _session.value ?: return
+        val current = _profile.value ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val (bytes, mime) = readUri(uri)
+                val ext = backend.extensionForMime(mime) .takeIf { it != "bin" } ?: "jpg"
+                val url = backend.uploadObject(
+                    token = s.accessToken,
+                    userId = s.userId,
+                    bucket = "avatars",
+                    bytes = bytes,
+                    mimeType = mime ?: "image/jpeg",
+                    extension = ext,
+                )
+                val updated = if (isCover) current.copy(coverUrl = url) else current.copy(avatarUrl = url)
+                val saved = backend.upsertProfile(s.accessToken, updated)
+                _profile.value = saved
+                _message.value = "تم رفع الصورة وتحديث البروفايل"
+            } catch (e: Exception) {
+                _message.value = "فشل رفع الصورة: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun addGalleryImage(uri: Uri) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val (bytes, mime) = readUri(uri)
+                val ext = backend.extensionForMime(mime)
+                val url = backend.uploadObject(
+                    s.accessToken, s.userId, "gallery", bytes, mime ?: "image/jpeg", ext,
+                )
+                backend.addGalleryItem(
+                    s.accessToken,
+                    com.zall.app.data.GalleryItemDto(userId = s.userId, imageUrl = url),
+                )
+                _gallery.value = backend.getGallery(s.accessToken, s.userId)
+                _message.value = "أُضيفت الصورة إلى المعرض"
+            } catch (e: Exception) {
+                _message.value = "فشل إضافة الصورة: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun deleteGalleryItem(itemId: String) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            try {
+                backend.deleteGalleryItem(s.accessToken, itemId)
+                _gallery.value = _gallery.value.filterNot { it.id == itemId }
+                _message.value = "حُذفت الصورة من المعرض"
+            } catch (e: Exception) {
+                _message.value = "فشل الحذف: ${e.message}"
+            }
+        }
+    }
+
+    fun addFile(uri: Uri) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val ctx = getApplication<Application>()
+                val (bytes, mime) = readUri(uri)
+                val name = queryDisplayName(uri) ?: "file-${System.currentTimeMillis()}"
+                val ext = name.substringAfterLast('.', "").ifBlank {
+                    backend.extensionForMime(mime)
+                }
+                val url = backend.uploadObject(
+                    s.accessToken, s.userId, "files", bytes, mime ?: "application/octet-stream", ext,
+                )
+                backend.addFileRecord(
+                    s.accessToken,
+                    UserFileDto(
+                        userId = s.userId,
+                        fileName = name,
+                        fileUrl = url,
+                        fileType = mime,
+                        sizeBytes = bytes.size.toLong(),
+                    ),
+                )
+                _files.value = backend.getFiles(s.accessToken, s.userId)
+                _message.value = "تم رفع الملف بنجاح"
+            } catch (e: Exception) {
+                _message.value = "فشل رفع الملف: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun deleteFile(fileId: String) {
+        val s = _session.value ?: return
+        viewModelScope.launch {
+            try {
+                backend.deleteFile(s.accessToken, fileId)
+                _files.value = _files.value.filterNot { it.id == fileId }
+                _message.value = "حُذف الملف"
+            } catch (e: Exception) {
+                _message.value = "فشل الحذف: ${e.message}"
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        val ctx = getApplication<Application>()
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return c.getString(idx)
+            }
+        }
+        return null
+    }
+
+    // -------------------------------------------------------------------- NFC
+
+    fun requestNfcWrite() {
+        _pendingNfcAction.value = NfcAction.WRITE
+    }
+
+    fun requestNfcRead() {
+        _pendingNfcAction.value = NfcAction.READ
+    }
+
+    fun cancelPendingNfc() {
+        _pendingNfcAction.value = null
+    }
+
+    /**
+     * Called from MainActivity when a tag is discovered while the app is in
+     * the foreground. Only writes when the user explicitly armed a write from
+     * the NFC tools screen — scanning a tag never writes silently.
+     */
+    fun onTagDiscovered(tag: Tag) {
+        val action = _pendingNfcAction.value
+        when (action) {
+            NfcAction.WRITE -> {
+                val url = profileUrl()
+                if (url == null) {
+                    _message.value = "احفظ بروفايلك (باسم مستخدم) قبل كتابة الشريحة"
+                    _pendingNfcAction.value = null
+                    return
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val result = NfcTagWriter.writeUrl(tag, url)
+                    _pendingNfcAction.value = null
+                    _nfcReadResult.value = result.message
+                    _message.value = result.message
+                }
+            }
+
+            NfcAction.READ -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val info = NfcTagWriter.readTagInfo(tag)
+                    _pendingNfcAction.value = null
+                    _nfcReadResult.value = info
+                }
+            }
+
+            null -> {
+                // Passive scan (user tapped a tag while app is open): show info.
+                viewModelScope.launch(Dispatchers.IO) {
+                    _nfcReadResult.value = NfcTagWriter.readTagInfo(tag)
+                }
+            }
+        }
+    }
+}
