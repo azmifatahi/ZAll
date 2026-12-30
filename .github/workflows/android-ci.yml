@@ -60,3 +60,21 @@ jobs:
         with:
           name: zall-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # Publishes a stable, public download URL:
+      #   https://github.com/<owner>/ZAll/releases/download/latest-android/zall-debug.apk
+      - name: Publish APK to GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=latest-android
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists — replacing asset."
+          else
+            gh release create "$TAG" --prerelease \
+              --title "ZAll Android — latest build" \
+              --notes "Rolling debug build of the ZAll Android app (auto-published by CI on every push to main). Sideload the APK to try it; NFC features need a real Android device."
+          fi
+          gh release upload "$TAG" \
+            "android/app/build/outputs/apk/debug/app-debug.apk#zall-debug.apk" --clobber
