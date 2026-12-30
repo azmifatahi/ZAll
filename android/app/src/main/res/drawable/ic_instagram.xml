@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Instagram glyph (rounded square + lens + dot), brand pink stroke. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M7,2 h10 a5,5 0 0 1 5,5 v10 a5,5 0 0 1 -5,5 H7 a5,5 0 0 1 -5,-5 V7 a5,5 0 0 1 5,-5 z"
+        android:strokeColor="#E1306C"
+        android:strokeWidth="2"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M12,8.5 a3.5,3.5 0 1,1 -0.01,0 z"
+        android:strokeColor="#E1306C"
+        android:strokeWidth="2"
+        android:fillColor="#00000000" />
+    <path
+        android:fillColor="#E1306C"
+        android:pathData="M17.2,5.8 a1.1,1.1 0 1,1 -0.01,0 z" />
+</vector>

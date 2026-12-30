@@ -11,7 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,7 +58,7 @@ fun NfcToolsScreen(vm: AppViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SectionCard("كتابة شريحة NFC") {
+        SectionCard("كتابة شريحة NFC", icon = Icons.Filled.Nfc) {
             if (nfcAdapter == null) {
                 Text(
                     "هذا الجهاز لا يدعم NFC — استخدم QR أدناه أو اكتب الشريحة من هاتف آخر بنفس الحساب.",
@@ -71,12 +79,12 @@ fun NfcToolsScreen(vm: AppViewModel) {
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { vm.cancelPendingNfc() }) { Text("إلغاء") }
+                            OutlinedButton(onClick = { vm.cancelPendingNfc() }) { Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إلغاء") }
                         }
                         else -> Button(
                             onClick = { vm.requestNfcWrite() },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("اكتب على شريحة NFC (NTAG)") }
+                        ) { Icon(Icons.Filled.Nfc, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("اكتب على شريحة NFC (NTAG)") }
                     }
                 } else {
                     Text(
@@ -93,7 +101,7 @@ fun NfcToolsScreen(vm: AppViewModel) {
             }
         }
 
-        SectionCard("قراءة شريحة NFC") {
+        SectionCard("قراءة شريحة NFC", icon = Icons.Filled.Search) {
             if (pending == NfcAction.READ) {
                 Text(
                     "قرّب أي شريحة NDEF لقراءة محتواها…",
@@ -101,13 +109,13 @@ fun NfcToolsScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { vm.cancelPendingNfc() }) { Text("إلغاء") }
+                OutlinedButton(onClick = { vm.cancelPendingNfc() }) { Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إلغاء") }
             } else {
                 OutlinedButton(
                     onClick = { vm.requestNfcRead() },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = nfcAdapter != null,
-                ) { Text("اقرأ شريحة الآن") }
+                ) { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("اقرأ شريحة الآن") }
             }
             readResult?.let { result ->
                 Spacer(Modifier.height(12.dp))
@@ -115,7 +123,7 @@ fun NfcToolsScreen(vm: AppViewModel) {
             }
         }
 
-        SectionCard("البث هاتف-لهاتف (HCE) — أندرويد فقط") {
+        SectionCard("البث هاتف-لهاتف (HCE) — أندرويد فقط", icon = Icons.Filled.PhoneAndroid) {
             Text(
                 "فعّل NFC وأبقِ الشاشة مفتوحة، ثم قرّب هاتفك من هاتف أندرويد آخر: " +
                     "يُبث رابط بروفايلك عبر محاكاة شريحة NDEF (Type 4). " +
@@ -132,7 +140,7 @@ fun NfcToolsScreen(vm: AppViewModel) {
             )
         }
 
-        SectionCard("QR Code — البديل الفوري الدائم") {
+        SectionCard("QR Code — البديل الفوري الدائم", icon = Icons.Filled.QrCode) {
             if (url == null) {
                 Text("احفظ البروفايل أولاً ليظهر QR الخاص بك.")
             } else {

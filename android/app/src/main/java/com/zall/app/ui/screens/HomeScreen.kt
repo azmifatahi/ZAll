@@ -43,7 +43,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GetApp
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import com.zall.app.R
 import com.zall.app.data.Backend
 import com.zall.app.ui.components.SectionCard
 import com.zall.app.ui.theme.ZAllGradient
@@ -71,6 +88,14 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
     val url = vm.profileUrl()
     val qrBitmap = remember(url) { url?.let { QrCode.bitmap(it, 512) } }
 
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val headerScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.92f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "headerScale",
+    )
+
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
@@ -80,6 +105,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
         // Header mini-preview on the brand gradient
         Box(
             modifier = Modifier
+                .scale(headerScale)
                 .fillMaxWidth()
                 .background(Brush.linearGradient(ZAllGradient), RoundedCornerShape(22.dp))
                 .padding(18.dp),
@@ -109,11 +135,24 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                         color = Color.White.copy(alpha = 0.7f),
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                listOf(R.drawable.ic_nfc to "NFC", R.drawable.ic_qr to "QR").forEach { (res, label) ->
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(painterResource(res), contentDescription = label, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
             }
         }
 
         if (updateAvailable) {
-            SectionCard("يتوفر تحديث جديد للتطبيق") {
+            SectionCard("يتوفر تحديث جديد للتطبيق", icon = Icons.Filled.GetApp) {
                 Text("نسخة أحدث من ZAll منشورة الآن. نزّلها ثم ثبّتها فوق النسخة الحالية (بياناتك على السحابة ولن تضيع).")
                 Spacer(Modifier.height(10.dp))
                 Button(
@@ -123,20 +162,22 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("تحميل التحديث وتثبيته") }
+                ) { Icon(Icons.Filled.GetApp, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("تحميل التحديث وتثبيته") }
             }
         }
 
         if (url == null) {
-            SectionCard("ابدأ من هنا") {
+            SectionCard("ابدأ من هنا", icon = Icons.Filled.Edit) {
                 Text("أكمل اسم المستخدم وبقية بياناتك لتفعيل رابط البروفايل وQR والشريحة.")
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = onGoToEditor, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("الذهاب لمحرر البروفايل")
                 }
             }
         } else {
-            SectionCard("رابط بروفايلك العام — هذا ما تحمله الشريحة/QR") {
+            SectionCard("رابط بروفايلك العام — هذا ما تحمله الشريحة/QR", icon = Icons.Filled.Link) {
                 Text(url, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 qrBitmap?.let { bmp ->
@@ -153,14 +194,14 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                             clipboard.setText(AnnotatedString(url))
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("نسخ الرابط") }
+                    ) { Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("نسخ الرابط") }
                     OutlinedButton(
                         onClick = {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                             context.startActivity(intent)
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("فتح المعاينة") }
+                    ) { Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("فتح المعاينة") }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -172,7 +213,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
         }
 
         // Active share mode
-        SectionCard("وضع المشاركة النشط (يحدد ما يظهر عند اللمس)") {
+        SectionCard("وضع المشاركة النشط (يحدد ما يظهر عند اللمس)", icon = Icons.Filled.SwapHoriz) {
             if (modes.isEmpty()) {
                 Text("لا توجد أوضاع بعد — احفظ البروفايل مرة لتنشأ أوضاع «شخصي» و«عمل» الافتراضية.")
             } else {
@@ -199,7 +240,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
         }
 
         // Temporary bank link
-        SectionCard("رابط بنك مؤقت") {
+        SectionCard("رابط بنك مؤقت", icon = Icons.Filled.AccessTime) {
             Text(
                 "ينشئ رابطاً صالحاً 10 دقائق يعرض بيانات التحويل فقط لحامله. " +
                     "يعمل فقط إذا كان وضع كشف البنك في المحرر على «برابط مؤقت».",
@@ -215,7 +256,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("إنشاء رابط مؤقت (10 دقائق)") }
+            ) { Icon(Icons.Filled.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("إنشاء رابط مؤقت (10 دقائق)") }
             tempLink?.let { link ->
                 Spacer(Modifier.height(10.dp))
                 Text(link, style = MaterialTheme.typography.bodySmall)
@@ -223,7 +264,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                 OutlinedButton(
                     onClick = { clipboard.setText(AnnotatedString(link)) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("نسخ الرابط المؤقت") }
+                ) { Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("نسخ الرابط المؤقت") }
             }
             tempError?.let {
                 Spacer(Modifier.height(8.dp))
@@ -232,7 +273,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
         }
 
         // Stats mini
-        SectionCard("الزيارات") {
+        SectionCard("الزيارات", icon = Icons.Filled.Visibility) {
             Text(
                 "${profile?.viewCount ?: 0}",
                 style = MaterialTheme.typography.headlineMedium,

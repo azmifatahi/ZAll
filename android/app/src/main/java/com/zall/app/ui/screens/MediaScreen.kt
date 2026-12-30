@@ -18,7 +18,17 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -66,12 +76,16 @@ fun MediaScreen(vm: AppViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SectionCard("الصورة الشخصية والغلاف") {
+        SectionCard("الصورة الشخصية والغلاف", icon = Icons.Filled.AccountCircle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("رفع صورة شخصية")
                 }
                 OutlinedButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("رفع غلاف")
                 }
             }
@@ -86,7 +100,7 @@ fun MediaScreen(vm: AppViewModel) {
             }
         }
 
-        SectionCard("معرض الصور") {
+        SectionCard("معرض الصور", icon = Icons.Filled.PhotoLibrary) {
             Text(
                 if (profile?.showGallery == false) "المعرض مخفي حالياً بمفتاح الخصوصية — لن يراه أحد من الصفحة العامة." else "تظهر الصور في بروفايلك العام ما لم تُخفِ المعرض من المحرر.",
                 style = MaterialTheme.typography.bodySmall,
@@ -94,6 +108,8 @@ fun MediaScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(10.dp))
             Button(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("إضافة صورة للمعرض")
             }
             if (gallery.isNotEmpty()) {
@@ -120,7 +136,7 @@ fun MediaScreen(vm: AppViewModel) {
                                 contentScale = ContentScale.Crop,
                             )
                             item.id?.let { id ->
-                                TextButton(onClick = { vm.deleteGalleryItem(id) }) { Text("حذف") }
+                                TextButton(onClick = { vm.deleteGalleryItem(id) }) { Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("حذف") }
                             }
                         }
                     }
@@ -128,7 +144,7 @@ fun MediaScreen(vm: AppViewModel) {
             }
         }
 
-        SectionCard("الملفات (PDF / مستندات)") {
+        SectionCard("الملفات (PDF / مستندات)", icon = Icons.Filled.Folder) {
             Text(
                 "تُرفع على التخزين السحابي وتظهر بروابط فتح/تحميل في بروفايلك العام ما لم تُخفِ الملفات من المحرر.",
                 style = MaterialTheme.typography.bodySmall,
@@ -136,6 +152,8 @@ fun MediaScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(10.dp))
             Button(onClick = { filePicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("رفع ملف جديد")
             }
             Spacer(Modifier.height(8.dp))
@@ -159,9 +177,9 @@ fun MediaScreen(vm: AppViewModel) {
                     }
                     TextButton(onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(file.fileUrl)))
-                    }) { Text("فتح") }
+                    }) { Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("فتح") }
                     file.id?.let { id ->
-                        TextButton(onClick = { vm.deleteFile(id) }) { Text("حذف") }
+                        TextButton(onClick = { vm.deleteFile(id) }) { Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("حذف") }
                     }
                 }
             }

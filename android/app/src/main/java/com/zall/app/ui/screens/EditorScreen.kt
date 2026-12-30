@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,7 +35,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import com.zall.app.R
 import com.zall.app.ui.components.LabeledField
 import com.zall.app.ui.components.SectionCard
 import com.zall.app.ui.components.ToggleRow
@@ -108,7 +130,7 @@ fun EditorScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // ---------- Identity ----------
-        SectionCard("البيانات الأساسية") {
+        SectionCard("البيانات الأساسية", icon = Icons.Filled.Person) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     model = p.avatarUrl,
@@ -129,40 +151,41 @@ fun EditorScreen(vm: AppViewModel) {
             LabeledField(
                 "اسم المستخدم", username, { username = it.lowercase().trim() },
                 placeholder = "azmi (حروف إنجليزية صغيرة، أرقام، _)",
+                leading = { Icon(Icons.Filled.AlternateEmail, contentDescription = null) },
             )
             Spacer(Modifier.height(10.dp))
-            LabeledField("الاسم الظاهر", displayName, { displayName = it })
+            LabeledField("الاسم الظاهر", displayName, { displayName = it }, leading = { Icon(Icons.Filled.Person, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("النبذة", bio, { bio = it }, singleLine = false, minLines = 3)
+            LabeledField("النبذة", bio, { bio = it }, singleLine = false, minLines = 3, leading = { Icon(Icons.Filled.Edit, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("البريد العام (اختياري)", publicEmail, { publicEmail = it })
+            LabeledField("البريد العام (اختياري)", publicEmail, { publicEmail = it }, leading = { Icon(Icons.Filled.Mail, contentDescription = null) })
         }
 
         // ---------- Contact & socials ----------
-        SectionCard("التواصل والسوشيال") {
-            LabeledField("واتساب (صيغة دولية بدون +)", whatsapp, { whatsapp = it }, placeholder = "2010xxxxxxxx")
+        SectionCard("التواصل والسوشيال", icon = Icons.Filled.Share) {
+            LabeledField("واتساب (صيغة دولية بدون +)", whatsapp, { whatsapp = it }, placeholder = "2010xxxxxxxx", leading = { Image(painterResource(R.drawable.ic_whatsapp), contentDescription = "واتساب", modifier = Modifier.size(22.dp)) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("رقم الهاتف", phone, { phone = it })
+            LabeledField("رقم الهاتف", phone, { phone = it }, leading = { Icon(Icons.Filled.Call, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("العنوان (نص للعرض)", locationLabel, { locationLabel = it }, placeholder = "المنزل — التجمع الخامس")
+            LabeledField("العنوان (نص للعرض)", locationLabel, { locationLabel = it }, placeholder = "المنزل — التجمع الخامس", leading = { Icon(Icons.Filled.LocationOn, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("رابط Google Maps", locationUrl, { locationUrl = it }, placeholder = "https://maps.google.com/?q=...")
+            LabeledField("رابط Google Maps", locationUrl, { locationUrl = it }, placeholder = "https://maps.google.com/?q=...", leading = { Icon(Icons.Filled.Place, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("Instagram", instagram, { instagram = it })
+            LabeledField("Instagram", instagram, { instagram = it }, leading = { Image(painterResource(R.drawable.ic_instagram), contentDescription = "Instagram", modifier = Modifier.size(22.dp)) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("X (Twitter)", xHandle, { xHandle = it })
+            LabeledField("X (Twitter)", xHandle, { xHandle = it }, leading = { Image(painterResource(R.drawable.ic_x), contentDescription = "X", modifier = Modifier.size(22.dp)) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("LinkedIn", linkedin, { linkedin = it })
+            LabeledField("LinkedIn", linkedin, { linkedin = it }, leading = { Icon(Icons.Filled.Work, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("Facebook", facebook, { facebook = it })
+            LabeledField("Facebook", facebook, { facebook = it }, leading = { Icon(Icons.Filled.Share, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("Telegram", telegram, { telegram = it })
+            LabeledField("Telegram", telegram, { telegram = it }, leading = { Icon(Icons.Filled.Send, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("الموقع الشخصي", website, { website = it })
+            LabeledField("الموقع الشخصي", website, { website = it }, leading = { Icon(Icons.Filled.Language, contentDescription = null) })
         }
 
         // ---------- Privacy toggles ----------
-        SectionCard("مفاتيح الخصوصية") {
+        SectionCard("مفاتيح الخصوصية", icon = Icons.Filled.Visibility) {
             Text(
                 "الحقول المطفأة تُحجب على الخادم (Postgres View) — لا تصل للصفحة العامة أصلاً.",
                 style = MaterialTheme.typography.bodySmall,
@@ -177,24 +200,24 @@ fun EditorScreen(vm: AppViewModel) {
         }
 
         // ---------- Bank ----------
-        SectionCard("الحساب البنكي / التحويل") {
+        SectionCard("الحساب البنكي / التحويل", icon = Icons.Filled.Lock) {
             Text(
                 "محفوظة في جدول منفصل مقيد بحسابك فقط — الصفحة العامة لا تستطيع قراءتها إلا بالوضع المختار تالياً.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
-            LabeledField("اسم البنك", bankName, { bankName = it })
+            LabeledField("اسم البنك", bankName, { bankName = it }, leading = { Icon(Icons.Filled.AccountBalance, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("اسم صاحب الحساب", accountHolder, { accountHolder = it })
+            LabeledField("اسم صاحب الحساب", accountHolder, { accountHolder = it }, leading = { Icon(Icons.Filled.Person, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("رقم الحساب", accountNumber, { accountNumber = it })
+            LabeledField("رقم الحساب", accountNumber, { accountNumber = it }, leading = { Icon(Icons.Filled.CreditCard, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("IBAN", iban, { iban = it })
+            LabeledField("IBAN", iban, { iban = it }, leading = { Icon(Icons.Filled.Link, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("SWIFT / BIC", swiftCode, { swiftCode = it })
+            LabeledField("SWIFT / BIC", swiftCode, { swiftCode = it }, leading = { Icon(Icons.Filled.Code, contentDescription = null) })
             Spacer(Modifier.height(10.dp))
-            LabeledField("ملاحظات الدفع", bankNotes, { bankNotes = it })
+            LabeledField("ملاحظات الدفع", bankNotes, { bankNotes = it }, leading = { Icon(Icons.Filled.Edit, contentDescription = null) })
 
             Spacer(Modifier.height(14.dp))
             Text("من يرى بيانات البنك؟", fontWeight = FontWeight.Bold)
