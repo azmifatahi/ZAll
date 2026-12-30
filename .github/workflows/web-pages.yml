@@ -41,6 +41,12 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_PUBLIC_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
+          # Empty-valued env vars would shadow web/.env.production (which
+          # carries the public Supabase values). Unset them when no secret
+          # is configured so the committed production defaults apply.
+          [ -z "$VITE_SUPABASE_URL" ] && unset VITE_SUPABASE_URL
+          [ -z "$VITE_SUPABASE_ANON_KEY" ] && unset VITE_SUPABASE_ANON_KEY
+          [ -z "$VITE_PUBLIC_BASE_URL" ] && unset VITE_PUBLIC_BASE_URL
           npm ci
           npm run build
 

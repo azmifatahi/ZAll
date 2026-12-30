@@ -23,9 +23,11 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.net.URLEncoder
 
 /**
  * Supabase access layer (REST + Auth + Storage) over Ktor.
@@ -98,6 +100,63 @@ class Backend(private val appContext: Context) {
             accessToken = token,
             refreshToken = refresh,
         )
+    }
+
+    /**
+     * Supabase Google OAuth URL (PKCE). This browser-based flow needs NO
+     * Google Android client and NO SHA-1 registration: Google is configured
+     * once, server-side, in Supabase (Auth -> Providers -> Google) using a
+     * Web OAuth client. After consent, Google/Supabase redirects the browser
+     * to zall://auth-callback?code=... which MainActivity handles.
+     */
+    fun googleAuthUrl(codeChallenge: String): String {
+        val redirect = URLEncoder.encode("zall://auth-callback", "UTF-8")
+        return "$baseUrl/auth/v1/authorize?provider=google" +
+            "&redirect_to=$redirect" +
+            "&code_challenge=$codeChallenge&code_challenge_method=s256"
+    }
+
+    suspend fun exchangePkceCode(code: String, verifier: String): Session {
+        val resp = http.post("$baseUrl/auth/v1/token?grant_type=pkce") {
+            header(HttpHeaders.Authorization, "Bearer $anonKey")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("auth_code", code)
+                put("code_verifier", verifier)
+            })
+        }
+        val text = resp.bodyAsText()
+        val root = runCatching { jsonConfig.parseToJsonElement(text).jsonObject }.getOrNull()
+        if (!resp.status.isSuccess()) {
+            throw Exception(errorMessage(root) ?: "فشل إكمال تسجيل الدخول بجوجل (${resp.status.value}).")
+        }
+        val token = root?.get("access_token")?.jsonPrimitive?.contentOrNull
+            ?: throw Exception("لم يتم الحصول على جلسة صالحة من جوجل.")
+        val refresh = root?.get("refresh_token")?.jsonPrimitive?.contentOrNull
+        val (userId, userEmail) = fetchUser(token)
+        return Session(
+            userId = userId,
+            email = userEmail,
+            accessToken = token,
+            refreshToken = refresh,
+        )
+    }
+
+    // ----------------------------------------------------------- Auto-update
+
+    /** Reads version.json from the rolling GitHub Release (latest-android). */
+    suspend fun fetchLatestVersionCode(): Int? {
+        val text = http.get(APK_VERSION_URL).bodyAsText()
+        val root = runCatching { jsonConfig.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return null
+        return root["versionCode"]?.jsonPrimitive?.intOrNull
+    }
+
+    companion object {
+        const val APK_DOWNLOAD_URL =
+            "https://github.com/azmifatahi/ZAll/releases/download/latest-android/zall-debug.apk"
+        const val APK_VERSION_URL =
+            "https://github.com/azmifatahi/ZAll/releases/download/latest-android/version.json"
     }
 
     private suspend fun fetchUser(token: String): Pair<String, String> {

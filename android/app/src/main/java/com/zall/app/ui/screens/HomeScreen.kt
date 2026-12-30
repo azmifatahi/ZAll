@@ -3,7 +3,9 @@ package com.zall.app.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -38,7 +44,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.zall.app.data.Backend
 import com.zall.app.ui.components.SectionCard
+import com.zall.app.ui.theme.ZAllGradient
 import com.zall.app.util.QrCode
 import com.zall.app.viewmodel.AppViewModel
 
@@ -55,6 +63,10 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
 
     var tempLink by remember { mutableStateOf<String?>(null) }
     var tempError by remember { mutableStateOf<String?>(null) }
+    val updateAvailable by vm.updateAvailable.collectAsState()
+
+    // Silent auto-update check on dashboard open (GitHub Release version.json)
+    LaunchedEffect(Unit) { vm.checkForUpdate(manual = false) }
 
     val url = vm.profileUrl()
     val qrBitmap = remember(url) { url?.let { QrCode.bitmap(it, 512) } }
@@ -65,25 +77,53 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header mini-preview
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = profile?.avatarUrl,
-                contentDescription = "الصورة الشخصية",
-                modifier = Modifier.size(56.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop,
-            )
-            Spacer(Modifier.padding(horizontal = 8.dp))
-            Column {
-                Text(
-                    profile?.displayName?.ifBlank { "بدون اسم بعد" } ?: "جارٍ التحميل…",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+        // Header mini-preview on the brand gradient
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(ZAllGradient), RoundedCornerShape(22.dp))
+                .padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = profile?.avatarUrl,
+                    contentDescription = "الصورة الشخصية",
+                    modifier = Modifier.size(60.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop,
                 )
-                Text(
-                    "@${profile?.username ?: "..."}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.padding(horizontal = 10.dp))
+                Column {
+                    Text(
+                        profile?.displayName?.ifBlank { "بدون اسم بعد" } ?: "جارٍ التحميل…",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        "@${profile?.username ?: "..."}",
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        "الوضع النشط: ${profile?.activeModeSlug ?: "-"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                }
+            }
+        }
+
+        if (updateAvailable) {
+            SectionCard("يتوفر تحديث جديد للتطبيق") {
+                Text("نسخة أحدث من ZAll منشورة الآن. نزّلها ثم ثبّتها فوق النسخة الحالية (بياناتك على السحابة ولن تضيع).")
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(Backend.APK_DOWNLOAD_URL)),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("تحميل التحديث وتثبيته") }
             }
         }
 

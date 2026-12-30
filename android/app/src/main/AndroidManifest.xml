@@ -50,6 +50,17 @@
             <meta-data
                 android:name="android.nfc.action.TECH_DISCOVERED"
                 android:resource="@xml/nfc_tech_filter" />
+            <!-- Google sign-in (Supabase PKCE) browser redirect target:
+                 zall://auth-callback?code=... (also allow-listed in
+                 Supabase Auth URL configuration). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="zall"
+                    android:host="auth-callback" />
+            </intent-filter>
         </activity>
 
         <!-- Host Card Emulation (HCE): broadcasts the profile URL (NDEF Type 4

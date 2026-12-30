@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.nfc.Tag
 import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zall.app.data.Backend
@@ -14,13 +15,18 @@ import com.zall.app.data.Session
 import com.zall.app.data.SessionStore
 import com.zall.app.data.ShareModeDto
 import com.zall.app.data.UserFileDto
+import com.zall.app.BuildConfig
 import com.zall.app.nfc.NfcTagWriter
+import com.zall.app.ui.theme.ThemeMode
 import com.zall.app.util.ZallUrls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 enum class NfcAction { WRITE, READ }
 
@@ -67,6 +73,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _nfcReadResult = MutableStateFlow<String?>(null)
     val nfcReadResult: StateFlow<String?> = _nfcReadResult
+
+    // Appearance (Settings): SYSTEM follows the phone's day/night setting.
+    private val _themeMode = MutableStateFlow(
+        runCatching { ThemeMode.valueOf(store.loadThemeMode()) }.getOrDefault(ThemeMode.SYSTEM),
+    )
+    val themeMode: StateFlow<ThemeMode> = _themeMode
+
+    fun setThemeMode(mode: ThemeMode) {
+        store.saveThemeMode(mode.name)
+        _themeMode.value = mode
+    }
+
+    // Auto-update (rolling GitHub Release latest-android)
+    private val _updateAvailable = MutableStateFlow(false)
+    val updateAvailable: StateFlow<Boolean> = _updateAvailable
+
+    private val _checkingUpdate = MutableStateFlow(false)
+    val checkingUpdate: StateFlow<Boolean> = _checkingUpdate
+
+    fun checkForUpdate(manual: Boolean) {
+        if (_checkingUpdate.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _checkingUpdate.value = true
+            try {
+                val remote = backend.fetchLatestVersionCode()
+                if (remote != null && remote > BuildConfig.VERSION_CODE) {
+                    _updateAvailable.value = true
+                    _message.value = "يتوفر تحديث جديد للتطبيق — راجعه من «المزيد ← التحديثات»"
+                } else if (manual) {
+                    _message.value = if (remote == null) {
+                        "تعذر التحقق من التحديثات الآن (تحقق من الإنترنت)"
+                    } else {
+                        "أنت تستخدم أحدث نسخة من ZAll"
+                    }
+                }
+            } catch (e: Exception) {
+                if (manual) _message.value = "تعذر التحقق من التحديثات: ${e.message}"
+            } finally {
+                _checkingUpdate.value = false
+            }
+        }
+    }
 
     fun consumeMessage() {
         _message.value = null
@@ -117,6 +165,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _gallery.value = emptyList()
         _files.value = emptyList()
         _viewEvents.value = emptyList()
+    }
+
+    // --------------------------------------------------------- Google sign-in
+
+    /**
+     * Starts Google sign-in (PKCE + browser). The returned URL is opened in
+     * the browser/Custom Tab; after consent the browser returns to
+     * zall://auth-callback?code=... and [handleGoogleCallback] finishes it.
+     * No Google Android client ID or SHA-1 is needed for this flow — the
+     * Google Web client is configured in Supabase Auth providers.
+     */
+    fun startGoogleSignIn(onUrl: (String?, String?) -> Unit) {
+        try {
+            val raw = ByteArray(32)
+            SecureRandom().nextBytes(raw)
+            val verifier = Base64.encodeToString(
+                raw, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+            )
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(verifier.toByteArray(StandardCharsets.UTF_8))
+            val challenge = Base64.encodeToString(
+                digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+            )
+            store.saveOAuthVerifier(verifier)
+            onUrl(backend.googleAuthUrl(challenge), null)
+        } catch (e: Exception) {
+            onUrl(null, e.message ?: "تعذر بدء تسجيل الدخول بجوجل")
+        }
+    }
+
+    fun handleGoogleCallback(code: String) {
+        val verifier = store.loadOAuthVerifier()
+        if (verifier.isNullOrBlank()) {
+            _message.value = "انتهت محاولة تسجيل الدخول بجوجل — حاول مرة أخرى من شاشة الدخول"
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val s = backend.exchangePkceCode(code, verifier)
+                store.saveSession(s)
+                _session.value = s
+                _message.value = "تم تسجيل الدخول بنجاح (${s.email})"
+                loadAll()
+            } catch (e: Exception) {
+                // Most common cause: Google provider not configured yet in
+                // Supabase (Auth -> Providers -> Google needs Web client
+                // ID + Secret from Google Cloud Console).
+                _message.value = "فشل إكمال تسجيل الدخول بجوجل: ${e.message}"
+            } finally {
+                store.saveOAuthVerifier(null)
+                _isLoading.value = false
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Load

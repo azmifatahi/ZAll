@@ -111,6 +111,49 @@ export async function signUp(email: string, password: string): Promise<Session> 
   return session;
 }
 
+/* ------------------------- Google OAuth (PKCE) --------------------------- */
+
+/**
+ * Builds the Supabase Google authorization URL (PKCE). Google is configured
+ * server-side in Supabase (Auth → Providers → Google) with a Web OAuth
+ * client; after consent the browser returns to /edit?code=... and
+ * exchangePkceCode() swaps the code for a session.
+ */
+export async function buildGoogleSignInUrl(): Promise<string> {
+  const verifierBytes = new Uint8Array(32);
+  crypto.getRandomValues(verifierBytes);
+  const verifier = [...verifierBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  sessionStorage.setItem('zall_oauth_verifier', verifier);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const redirectTo = `${publicBaseUrl}/edit`;
+  return (
+    `${SUPABASE_URL}/auth/v1/authorize?provider=google` +
+    `&redirect_to=${encodeURIComponent(redirectTo)}` +
+    `&code_challenge=${challenge}&code_challenge_method=s256`
+  );
+}
+
+export async function exchangePkceCode(code: string, verifier: string): Promise<Session> {
+  const body = await request<AuthResponse>('/auth/v1/token?grant_type=pkce', {
+    method: 'POST',
+    body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+  });
+  if (!body.access_token) throw new Error('لم يتم الحصول على جلسة صالحة من جوجل.');
+  const me = await fetchMe(body.access_token);
+  const session: Session = {
+    access_token: body.access_token,
+    refresh_token: body.refresh_token,
+    user_id: me.id,
+    email: me.email,
+  };
+  saveSession(session);
+  return session;
+}
+
 /* ------------------------------ Public ----------------------------------- */
 
 export async function getPublicProfile(username: string): Promise<PublicProfile | null> {

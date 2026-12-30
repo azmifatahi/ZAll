@@ -4,7 +4,9 @@ import type { BankDetails, Profile, Session, ShareMode } from '../types';
 import {
   addFileRecord,
   addGalleryItem,
+  buildGoogleSignInUrl,
   createTempShare,
+  exchangePkceCode,
   getMyBank,
   getMyModes,
   getMyProfile,
@@ -110,6 +112,18 @@ export default function EditProfilePage() {
 
   // ---- auth ---------------------------------------------------------------
   useEffect(() => {
+    // Return from Google OAuth (PKCE): /edit?code=...
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const verifier = sessionStorage.getItem('zall_oauth_verifier');
+    if (code && verifier) {
+      sessionStorage.removeItem('zall_oauth_verifier');
+      window.history.replaceState({}, '', window.location.pathname);
+      void exchangePkceCode(code, verifier)
+        .then((s) => enter(s))
+        .catch((e) => setErr(`فشل إكمال تسجيل الدخول بجوجل: ${(e as Error).message}`));
+      return;
+    }
     const s = loadSession();
     if (s) void enter(s);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,6 +288,22 @@ export default function EditProfilePage() {
             هذه صفحة تعبئة بيانات البروفايل على الويب. بعد الدخول ستختار اسم
             المستخدم (يظهر في رابط NFC/QR) وتملأ كل الحقول.
           </p>
+          <button
+            type="button"
+            className="btn"
+            style={{ width: '100%', background: '#fff', color: '#1f2937', border: '2px solid #e5e7eb', marginBottom: 12 }}
+            onClick={() => {
+              setErr('');
+              void buildGoogleSignInUrl()
+                .then((url) => {
+                  window.location.href = url;
+                })
+                .catch((e) => setErr((e as Error).message));
+            }}
+          >
+            <span style={{ color: '#4285F4', fontWeight: 800 }}>G</span> الاستمرار مع Google
+          </button>
+          <p style={{ textAlign: 'center', color: '#64748b', margin: '0 0 14px' }}>أو تابع بالبريد الإلكتروني</p>
           <div className="field">
             <label>البريد الإلكتروني</label>
             <input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />

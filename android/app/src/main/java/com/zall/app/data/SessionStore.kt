@@ -24,6 +24,9 @@ class SessionStore(context: Context) {
     private val nfcPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("zall_nfc", Context.MODE_PRIVATE)
 
+    private val settingsPrefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("zall_settings", Context.MODE_PRIVATE)
+
     fun saveSession(session: Session) {
         sessionPrefs.edit()
             .putString(KEY_USER_ID, session.userId)
@@ -55,11 +58,35 @@ class SessionStore(context: Context) {
 
     fun loadNfcProfileUrl(): String? = nfcPrefs.getString(KEY_NFC_URL, null)
 
+    // ------------------------------------------------------------- Settings
+
+    /** ThemeMode name: SYSTEM / LIGHT / DARK (default SYSTEM). */
+    fun saveThemeMode(mode: String) {
+        settingsPrefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
+    fun loadThemeMode(): String =
+        settingsPrefs.getString(KEY_THEME_MODE, "SYSTEM") ?: "SYSTEM"
+
+    // ------------------------------------------------------------ OAuth PKCE
+
+    /** code_verifier for the in-flight Google PKCE sign-in (single use). */
+    fun saveOAuthVerifier(verifier: String?) {
+        val edit = settingsPrefs.edit()
+        if (verifier == null) edit.remove(KEY_OAUTH_VERIFIER) else edit.putString(KEY_OAUTH_VERIFIER, verifier)
+        edit.apply()
+    }
+
+    fun loadOAuthVerifier(): String? =
+        settingsPrefs.getString(KEY_OAUTH_VERIFIER, null)
+
     companion object {
         private const val KEY_USER_ID = "user_id"
         private const val KEY_EMAIL = "email"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_OAUTH_VERIFIER = "oauth_verifier"
         const val KEY_NFC_URL = "profile_url"
     }
 }
