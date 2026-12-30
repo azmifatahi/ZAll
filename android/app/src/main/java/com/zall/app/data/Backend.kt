@@ -90,7 +90,7 @@ class Backend(private val appContext: Context) {
             ?: throw EmailConfirmationRequired(
                 "تم إنشاء الحساب بنجاح — افحص بريدك الإلكتروني لتأكيد الحساب ثم سجل الدخول.",
             )
-        val refresh = root["refresh_token"]?.jsonPrimitive?.contentOrNull
+        val refresh = root?.get("refresh_token")?.jsonPrimitive?.contentOrNull
         val (userId, userEmail) = fetchUser(token)
         return Session(
             userId = userId,

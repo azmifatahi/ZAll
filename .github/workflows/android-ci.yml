@@ -57,7 +57,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/build.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            echo "=== Gradle output (errors surfaced as annotations) ==="
+            grep -E "^e: |error:|FAILURE|What went wrong|Execution failed|Could not|Unresolved|Caused by" -A2 /tmp/build.log \
+              | head -150 | while IFS= read -r line; do echo "::error::$line"; done
+            exit "$CODE"
+          fi
 
       - name: Unit tests
         working-directory: android
