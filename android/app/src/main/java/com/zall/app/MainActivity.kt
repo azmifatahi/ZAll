@@ -64,12 +64,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         setContent {
-            ZAllTheme {
+            val themeMode by vm.themeMode.collectAsState()
+            ZAllTheme(themeMode) {
                 AppRoot()
             }
         }
-        // Cold start from an NFC tap (NDEF_DISCOVERED / TECH_DISCOVERED):
-        handleTagIntent(intent)
+        // Cold start from an NFC tap (NDEF_DISCOVERED / TECH_DISCOVERED)
+        // or from the Google sign-in browser redirect (zall://auth-callback):
+        handleIntent(intent)
     }
 
     override fun onResume() {
@@ -85,6 +87,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Routes incoming intents: Google OAuth deep link first, then NFC tags. */
+    private fun handleIntent(intent: Intent?) {
+        val data = intent?.data
+        if (data != null && data.scheme == "zall" && data.host == "auth-callback") {
+            val code = data.getQueryParameter("code")
+            if (!code.isNullOrBlank()) {
+                vm.handleGoogleCallback(code)
+            }
+            return
+        }
         handleTagIntent(intent)
     }
 

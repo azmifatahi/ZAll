@@ -25,6 +25,27 @@
 4. خذ قيمتين ستضعهما في التطبيق والويب:
    `SUPABASE_URL=https://<project>.supabase.co` و `SUPABASE_ANON_KEY=<anon key>`.
 
+> **حالة هذا الريبو:** المشروع `ZAll` أُنشئ فعليًا (ref `bvvtucpzwoifggcbjrmp`،
+> URL ‏`https://bvvtucpzwoifggcbjrmp.supabase.co`) وطُبّق مخطط
+> `001_zall_schema.sql` كاملًا (بعنوان migrations ‏`001a..001e`)، مع:
+> تأكيد البريد التلقائي مفعّل للتجربة، وروابط التوجيه المسموحة مضبوطة
+> (GitHub Pages + ‏`zall://auth-callback`)، ومستخدم تجريبي
+> `demo@zall.app` ببروفايل `demo_user`. القيم العامة (URL + المفتاح
+> المنشور publishable) مدمجة افتراضيًا في بناء التطبيق وويب الإنتاج.
+
+### تفعيل زر «الاستمرار مع Google» (خطوة واحدة منك)
+التطبيق والويب يستخدمان تدفق OAuth عبر المتصفح (PKCE)، فلا حاجة لأي
+Google Android Client أو بصمة SHA-1. المطلوب فقط عميل Web واحد يُلصق
+في داشبورد Supabase (لا ترسل السرّ لأي محادثة):
+1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+   ← **Create Credentials ← OAuth client ID ← Web application**.
+   في **Authorized redirect URIs** أضف:
+   `https://bvvtucpzwoifggcbjrmp.supabase.co/auth/v1/callback`
+2. Supabase Dashboard لمشروع **ZAll** ← **Authentication ← Providers ← Google**
+   ← فعّل، والصق **Client ID** و**Client Secret** ← **Save**.
+من تلك اللحظة يعمل الزر في التطبيق والويب مباشرة. (للإنتاج لاحقًا:
+أطفئ «تأكيد تلقائي» للبريد من نفس الشاشة إن أردت تحقق الإيميل.)
+
 ## 2) تطبيق Android
 المتطلبات: Android Studio (Hedgehog أو أحدث) + JDK 17. المشروع في [`../android`](../android).
 

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In-app ZAll logo (white mark for gradient headers):
+     phone + person profile + NFC radiating arcs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M36,24 h26 a7,7 0 0 1 7,7 v46 a7,7 0 0 1 -7,7 h-26 a7,7 0 0 1 -7,-7 v-46 a7,7 0 0 1 7,-7 z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:fillColor="#00000000" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49,39.5 a5.5,5.5 0 1,1 -0.01,0 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,64 A9,8 0 0 1 58,64 Z" />
+    <path
+        android:pathData="M45,76 h8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70,51.5 a2.5,2.5 0 1,1 -0.01,0 z" />
+    <path
+        android:pathData="M74,46 A8,8 0 0 1 74,62"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M77,41 A13,13 0 0 1 77,67"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M80,36 A18,18 0 0 1 80,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

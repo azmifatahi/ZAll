@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,10 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zall.app.BuildConfig
+import com.zall.app.data.Backend
 import com.zall.app.data.ShareModeDto
+import com.zall.app.ui.theme.ThemeMode
 import com.zall.app.ui.components.LabeledField
 import com.zall.app.ui.components.SectionCard
 import com.zall.app.ui.components.ToggleRow
@@ -50,6 +56,10 @@ fun MoreScreen(vm: AppViewModel) {
     val modes by vm.modes.collectAsState()
     val events by vm.viewEvents.collectAsState()
     val session by vm.session.collectAsState()
+    val themeMode by vm.themeMode.collectAsState()
+    val checkingUpdate by vm.checkingUpdate.collectAsState()
+    val updateAvailable by vm.updateAvailable.collectAsState()
+    val context = LocalContext.current
 
     var selectedSlug by remember { mutableStateOf<String?>(null) }
     var newTitle by remember { mutableStateOf("") }
@@ -205,6 +215,66 @@ fun MoreScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.loadStats() }, modifier = Modifier.fillMaxWidth()) {
                 Text("تحديث الإحصائيات")
             }
+        }
+
+        SectionCard("المظهر (نهاري / ليلي)") {
+            val options = listOf(
+                ThemeMode.SYSTEM to ("حسب نظام الهاتف" to "يتبع الوضع الليلي/النهاري في إعدادات أندرويد تلقائيًا"),
+                ThemeMode.LIGHT to ("نهاري دائمًا" to "ألوان فاتحة في كل الأوقات"),
+                ThemeMode.DARK to ("ليلي دائمًا" to "ألوان داكنة مريحة للعين ليلًا"),
+            )
+            options.forEach { (mode, text) ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = themeMode == mode,
+                        onClick = { vm.setThemeMode(mode) },
+                    )
+                    Spacer(Modifier.padding(horizontal = 4.dp))
+                    Column {
+                        Text(text.first, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text.second,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        SectionCard("تحديثات التطبيق") {
+            Text("النسخة الحالية: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            Spacer(Modifier.height(8.dp))
+            if (updateAvailable) {
+                Text(
+                    "يتوفر تحديث أحدث! نزّله وثبّته فوق النسخة الحالية — بياناتك محفوظة على السحابة.",
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(Backend.APK_DOWNLOAD_URL)),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("تحميل التحديث وتثبيته") }
+                Spacer(Modifier.height(8.dp))
+            }
+            OutlinedButton(
+                onClick = { vm.checkForUpdate(manual = true) },
+                enabled = !checkingUpdate,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (checkingUpdate) "جارٍ التحقق…" else "التحقق من وجود تحديث")
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "التحقق التلقائي يعمل عند فتح الشاشة الرئيسية. التثبيت يتم عبر النظام للتأكيد الأمني.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         SectionCard("الحساب") {

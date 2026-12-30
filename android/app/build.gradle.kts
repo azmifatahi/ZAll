@@ -23,6 +23,25 @@ fun configValue(name: String, fallback: String): String {
     return System.getenv(name)?.takeIf { it.isNotBlank() } ?: fallback
 }
 
+/** CI passes -PversionCode=<github run number> so every published build is
+ *  strictly newer than the previous one (required for in-app auto-update to
+ *  be accepted by Android's package installer). */
+val ciVersionCode = (project.findProperty("versionCode") as String?)
+    ?: (project.findProperty("VERSION_CODE") as String?)
+    ?: System.getenv("VERSION_CODE")
+val appVersionCode = ciVersionCode?.toIntOrNull() ?: 1
+
+/** Stable signing keystore (CI provides it via GitHub Secrets or the
+ *  actions/cache fallback in android-ci.yml). Without a stable signature,
+ *  Android refuses to install an update over the existing app. */
+val signingKeystorePath = System.getenv("ZALL_KEYSTORE")
+    ?: (project.findProperty("ZALL_KEYSTORE") as String?)
+val signingKeystorePassword = System.getenv("ZALL_KEYSTORE_PASSWORD")
+    ?: (project.findProperty("ZALL_KEYSTORE_PASSWORD") as String?)
+val signingKeyAlias = System.getenv("ZALL_KEY_ALIAS")
+    ?: (project.findProperty("ZALL_KEY_ALIAS") as String?) ?: "zall"
+val hasStableSigning = signingKeystorePath != null && signingKeystorePassword != null
+
 android {
     namespace = "com.zall.app"
     compileSdk = 35
@@ -31,23 +50,42 @@ android {
         applicationId = "com.zall.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = "1.0.$appVersionCode"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Supabase project "ZAll" (ref bvvtucpzwoifggcbjrmp). The publishable
+        // key is safe to ship in the client (RLS enforces authorization);
+        // CI/local.properties values override these defaults when present.
         buildConfigField("String", "SUPABASE_URL",
-            "\"${configValue("SUPABASE_URL", "https://YOUR_PROJECT.supabase.co")}\"")
+            "\"${configValue("SUPABASE_URL", "https://bvvtucpzwoifggcbjrmp.supabase.co")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY",
-            "\"${configValue("SUPABASE_ANON_KEY", "YOUR_ANON_KEY")}\"")
+            "\"${configValue("SUPABASE_ANON_KEY", "sb_publishable_fUqhoRsUuY8tWhCx1Z22eg_3h5z6SzO")}\"")
         buildConfigField("String", "PUBLIC_BASE_URL",
-            "\"${configValue("PUBLIC_BASE_URL", "https://YOUR_DOMAIN.example")}\"")
+            "\"${configValue("PUBLIC_BASE_URL", "https://azmifatahi.github.io/ZAll")}\"")
+    }
+
+    signingConfigs {
+        if (hasStableSigning) {
+            create("stable") {
+                storeFile = file(signingKeystorePath!!)
+                storePassword = signingKeystorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeystorePassword
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (hasStableSigning) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasStableSigning) signingConfig = signingConfigs.getByName("stable")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
