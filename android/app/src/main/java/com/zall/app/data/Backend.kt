@@ -27,7 +27,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Supabase access layer (REST + Auth + Storage) over Ktor.
@@ -150,6 +155,82 @@ class Backend(private val appContext: Context) {
         val root = runCatching { jsonConfig.parseToJsonElement(text).jsonObject }.getOrNull()
             ?: return null
         return root["versionCode"]?.jsonPrimitive?.intOrNull
+    }
+
+    /** versionCode + versionName from the same version.json (for update UI). */
+    suspend fun fetchLatestVersionInfo(): Pair<Int?, String?> {
+        val text = http.get(APK_VERSION_URL).bodyAsText()
+        val root = runCatching { jsonConfig.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return null to null
+        return root["versionCode"]?.jsonPrimitive?.intOrNull to
+            root["versionName"]?.jsonPrimitive?.contentOrNull
+    }
+
+    /**
+     * Downloads the APK inside the app (streaming, with % progress) so the
+     * auto-updatenever kicks the user out to a browser. Follows the GitHub
+     * Release redirect to the signed asset URL.
+     */
+    suspend fun downloadApkWithProgress(url: String, dest: File, onProgress: (Int) -> Unit) {
+        withContext(Dispatchers.IO) {
+            dest.parentFile?.mkdirs()
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 180_000
+                instanceFollowRedirects = true
+            }
+            try {
+                conn.connect()
+                val total = conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    dest.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (total > 0) {
+                                onProgress(((downloaded * 100) / total).toInt().coerceIn(0, 100))
+                            }
+                        }
+                    }
+                }
+                onProgress(100)
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    // ------------------------------------------------- transfer receipts (owner)
+
+    suspend fun getTransfers(token: String, userId: String): List<TransferReceiptDto> =
+        http.get("$baseUrl/rest/v1/transfer_receipts?profile_id=eq.$userId&order=created_at.desc&limit=50") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.body()
+
+    suspend fun markTransferSeen(token: String, receiptId: String) {
+        val resp = http.patch("$baseUrl/rest/v1/transfer_receipts?id=eq.$receiptId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header("Prefer", "return=minimal")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("seen", true) })
+        }
+        if (!resp.status.isSuccess()) {
+            throw Exception("HTTP ${resp.status.value}: ${resp.bodyAsText().take(300)}")
+        }
+    }
+
+    suspend fun deleteTransfer(token: String, receiptId: String) {
+        val resp = http.delete("$baseUrl/rest/v1/transfer_receipts?id=eq.$receiptId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header("Prefer", "return=minimal")
+        }
+        if (!resp.status.isSuccess()) {
+            throw Exception("HTTP ${resp.status.value}: ${resp.bodyAsText().take(300)}")
+        }
     }
 
     companion object {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Served by FileProvider: the in-app updater downloads the new APK into
+     cache/updates/ and shares it with the system installer via this path. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

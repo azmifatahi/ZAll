@@ -7,10 +7,12 @@ import {
   NfcIcon,
   PhoneIcon,
   QrIcon,
+  ReceiptIcon,
   ShareIcon,
   SparklesIcon,
   WhatsAppIcon,
 } from '../icons';
+import { PROVIDERS } from '../providers';
 
 const rise = (d: string) => ({ '--d': d }) as CSSProperties;
 
@@ -64,9 +66,24 @@ export default function HomePage() {
           <span className="social-chip"><span className="soc-dot"><WhatsAppIcon size={24} /></span>واتساب</span>
           <span className="social-chip"><span className="soc-dot"><PhoneIcon size={20} /></span>اتصال</span>
           <span className="social-chip"><span className="soc-dot"><MapPinIcon size={20} /></span>الموقع</span>
+          <span className="social-chip"><span className="soc-dot" style={{ color: '#d97706' }}><ReceiptIcon size={20} /></span>إشعارات تحويل</span>
           <span className="social-chip"><span className="soc-dot" style={{ color: 'var(--accent)' }}><FileIcon size={20} /></span>ملفات</span>
         </div>
       </section>
+
+      <div className="marquee-title rise" style={rise('400ms')}>
+        كل البنوك السودانية والمحافظ الإلكترونية جاهزة في بروفايلك
+      </div>
+      <div className="marquee-wrap rise" style={rise('460ms')} aria-hidden="true">
+        <div className="marquee-track">
+          {[...PROVIDERS, ...PROVIDERS].map((p, i) => (
+            <span key={i} className="mq-item">
+              <span className="mono-tile" style={{ '--tone': p.color } as CSSProperties}>{p.initials}</span>
+              {p.nameAr}
+            </span>
+          ))}
+        </div>
+      </div>
 
       <section className="steps">
         <div className="step s1 rise" style={rise('120ms')}>

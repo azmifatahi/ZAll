@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import QRCode from 'qrcode';
-import type { BankDetails, Profile, Session, ShareMode } from '../types';
+import type { BankDetails, Profile, Session, ShareMode, TransferReceipt } from '../types';
 import {
   addFileRecord,
   addGalleryItem,
@@ -21,13 +21,23 @@ import {
   upsertModes,
   upsertProfile,
   usernameAvailable,
+  getMyTransfers,
+  markTransferSeen,
+  deleteMyTransfer,
 } from '../supabaseApi';
 import {
   AtSignIcon, BankIcon, BriefcaseIcon, CardIcon, CheckIcon, CodeIcon, EditIcon,
   EyeIcon, FacebookIcon, FileIcon, GlobeIcon, ImageIcon, InstagramIcon, LinkIcon,
   LinkedInIcon, LockIcon, MailIcon, MapPinIcon, PhoneIcon, QrIcon, ShareIcon,
-  TelegramIcon, UserIcon, WhatsAppIcon, XIcon,
+  ReceiptIcon, TelegramIcon, UserIcon, WalletIcon, WhatsAppIcon, XIcon,
 } from '../icons';
+import {
+  CUSTOM_PROVIDER_ID,
+  findProvider,
+  providerDisplay,
+  providersOfKind,
+  type ProviderKind,
+} from '../providers';
 
 /**
  * "Web profile builder" — the data-entry link.
@@ -67,6 +77,8 @@ const emptyProfile = (userId: string): Profile => ({
 
 const emptyBank = (userId: string): BankDetails => ({
   user_id: userId,
+  kind: 'bank',
+  provider: null,
   bank_name: null,
   account_holder: null,
   account_number: null,
@@ -109,6 +121,10 @@ export default function EditProfilePage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [bank, setBank] = useState<BankDetails | null>(null);
+  const [bankKind, setBankKind] = useState<ProviderKind>('bank');
+  const [providerId, setProviderId] = useState<string>(CUSTOM_PROVIDER_ID);
+  const [customProvider, setCustomProvider] = useState('');
+  const [transfers, setTransfers] = useState<TransferReceipt[]>([]);
   const [modes, setModes] = useState<ShareMode[]>([]);
   const [qr, setQr] = useState('');
   const [tempLink, setTempLink] = useState('');
@@ -141,7 +157,19 @@ export default function EditProfilePage() {
     try {
       const [p, b, m] = await Promise.all([getMyProfile(s), getMyBank(s), getMyModes(s)]);
       setProfile(p ?? emptyProfile(s.user_id));
-      setBank(b ?? emptyBank(s.user_id));
+      const bk = b ?? emptyBank(s.user_id);
+      setBank(bk);
+      const initialKind: ProviderKind = bk.kind === 'wallet' ? 'wallet' : 'bank';
+      setBankKind(initialKind);
+      const foundProvider = findProvider(initialKind, bk.provider || bk.bank_name);
+      if (foundProvider) {
+        setProviderId(foundProvider.id);
+        setCustomProvider('');
+      } else if (bk.provider || bk.bank_name) {
+        setProviderId(CUSTOM_PROVIDER_ID);
+        setCustomProvider(bk.provider || bk.bank_name || '');
+      }
+      void getMyTransfers(s).then(setTransfers).catch(() => undefined);
       setModes(m);
       if (p?.username) {
         const q = await QRCode.toDataURL(profileUrl(p.username), { width: 320, margin: 1 }).catch(() => '');
@@ -171,6 +199,7 @@ export default function EditProfilePage() {
     setSession(null);
     setProfile(null);
     setBank(null);
+    setTransfers([]);
   }
 
   // ---- helpers -------------------------------------------------------------
@@ -178,6 +207,39 @@ export default function EditProfilePage() {
     setProfile((p) => (p ? { ...p, ...patch } : p));
   const setBankField = (patch: Partial<BankDetails>) =>
     setBank((b) => (b ? { ...b, ...patch } : b));
+  const kindProviders = providersOfKind(bankKind);
+  const selectedProvider = kindProviders.find((p) => p.id === providerId);
+  const providerName = providerId === CUSTOM_PROVIDER_ID ? customProvider.trim() : (selectedProvider?.nameAr ?? '');
+  const providerPreview = providerDisplay(bankKind, providerName || undefined);
+
+  function switchKind(k: ProviderKind) {
+    setBankKind(k);
+    setProviderId(CUSTOM_PROVIDER_ID);
+    setCustomProvider('');
+    if (k === 'wallet') setBankField({ iban: null, swift_code: null });
+  }
+
+  async function refreshTransfers() {
+    if (!session) return;
+    const rows = await getMyTransfers(session).catch(() => []);
+    setTransfers(rows);
+  }
+
+  async function actOnTransfer(t: TransferReceipt, act: 'seen' | 'delete') {
+    if (!session) return;
+    try {
+      if (act === 'seen') {
+        await markTransferSeen(session, t.id);
+        setTransfers((rows) => rows.map((r) => (r.id === t.id ? { ...r, seen: true } : r)));
+      } else {
+        await deleteMyTransfer(session, t.id);
+        setTransfers((rows) => rows.filter((r) => r.id !== t.id));
+      }
+    } catch {
+      // keep the list as-is on error
+    }
+  }
+
 
   async function checkUsername() {
     if (!profile?.username) return;
@@ -250,11 +312,13 @@ export default function EditProfilePage() {
       await upsertProfile(session, cleaned);
       await upsertBank(session, {
         ...bank,
-        bank_name: nullIfEmpty(bank.bank_name ?? ''),
+        kind: bankKind,
+        provider: nullIfEmpty(providerName),
+        bank_name: nullIfEmpty(providerName),
         account_holder: nullIfEmpty(bank.account_holder ?? ''),
         account_number: nullIfEmpty(bank.account_number ?? ''),
-        iban: nullIfEmpty(bank.iban ?? ''),
-        swift_code: nullIfEmpty(bank.swift_code ?? ''),
+        iban: bankKind === 'wallet' ? null : nullIfEmpty(bank.iban ?? ''),
+        swift_code: bankKind === 'wallet' ? null : nullIfEmpty(bank.swift_code ?? ''),
         notes: nullIfEmpty(bank.notes ?? ''),
       });
       if (modes.length) await upsertModes(session, modes);
@@ -448,19 +512,52 @@ export default function EditProfilePage() {
 
       {/* Bank */}
       <div className="form-card">
-        <h2 className="sec-title"><span className="sec-ic"><BankIcon size={20} /></span>الحساب البنكي / التحويل</h2>
+        <h2 className="sec-title"><span className="sec-ic"><BankIcon size={20} /></span>الحساب البنكي / المحفظة والتحويل</h2>
         <div className="notice">
           هذه البيانات محفوظة في جدول منفصل مقيد بحسابك فقط — الصفحة العامة
           لا تستطيع قراءتها نهائياً إلا بالوضع الذي تختاره بالأسفل.
         </div>
-        <div className="two-col" style={{ marginTop: 14 }}>
-          <div className="field"><label className="lbl-row"><span className="lbl-ic"><BankIcon size={18} /></span>اسم البنك</label><input type="text" value={bank.bank_name ?? ''} onChange={(e) => setBankField({ bank_name: e.target.value })} /></div>
-          <div className="field"><label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>اسم صاحب الحساب</label><input type="text" value={bank.account_holder ?? ''} onChange={(e) => setBankField({ account_holder: e.target.value })} /></div>
-          <div className="field"><label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>رقم الحساب</label><input type="text" dir="ltr" value={bank.account_number ?? ''} onChange={(e) => setBankField({ account_number: e.target.value })} /></div>
-          <div className="field"><label className="lbl-row"><span className="lbl-ic"><CodeIcon size={18} /></span>SWIFT / BIC</label><input type="text" dir="ltr" value={bank.swift_code ?? ''} onChange={(e) => setBankField({ swift_code: e.target.value })} /></div>
+        <div className="seg-tabs" style={{ marginTop: 14 }}>
+          <button type="button" className={`seg-tab${bankKind === 'bank' ? ' active' : ''}`} onClick={() => switchKind('bank')}>
+            <BankIcon size={19} />بنوك
+          </button>
+          <button type="button" className={`seg-tab${bankKind === 'wallet' ? ' active' : ''}`} onClick={() => switchKind('wallet')}>
+            <WalletIcon size={19} />حلول مصرفية / تطبيقات
+          </button>
         </div>
-        <div className="field"><label className="lbl-row"><span className="lbl-ic"><LinkIcon size={18} /></span>IBAN</label><input type="text" dir="ltr" value={bank.iban ?? ''} onChange={(e) => setBankField({ iban: e.target.value })} /></div>
-        <div className="field"><label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>ملاحظات الدفع</label><input type="text" value={bank.notes ?? ''} onChange={(e) => setBankField({ notes: e.target.value })} placeholder="مثال: اكتب اسمك في مرجع التحويل" /></div>
+        <div className="field">
+          <label className="lbl-row"><span className="lbl-ic">{bankKind === 'wallet' ? <WalletIcon size={18} /> : <BankIcon size={18} />}</span>{bankKind === 'wallet' ? 'اختر المحفظة / التطبيق' : 'اختر البنك'}</label>
+          <div className="provider-row">
+            <span className="mono-tile big" style={{ '--tone': providerPreview.color } as CSSProperties}>{providerPreview.initials}</span>
+            <select value={providerId} onChange={(e) => setProviderId(e.target.value)}>
+              <option value={CUSTOM_PROVIDER_ID}>{bankKind === 'wallet' ? 'أخرى — اكتب الاسم يدوياً' : 'بنك آخر — اكتب الاسم يدوياً'}</option>
+              {kindProviders.map((p) => (
+                <option key={p.id} value={p.id}>{p.nameAr} — {p.nameEn}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {providerId === CUSTOM_PROVIDER_ID && (
+          <div className="field">
+            <label className="lbl-row"><span className="lbl-ic">{bankKind === 'wallet' ? <WalletIcon size={18} /> : <BankIcon size={18} />}</span>{bankKind === 'wallet' ? 'اسم المحفظة / التطبيق' : 'اسم البنك'}</label>
+            <input type="text" value={customProvider} onChange={(e) => setCustomProvider(e.target.value)} placeholder={bankKind === 'wallet' ? 'مثال: محفظتي الخاصة' : 'مثال: بنك آخر'} />
+          </div>
+        )}
+        <div className="two-col">
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>{bankKind === 'wallet' ? 'اسم صاحب المحفظة' : 'اسم صاحب الحساب'}</label><input type="text" value={bank.account_holder ?? ''} onChange={(e) => setBankField({ account_holder: e.target.value })} /></div>
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>{bankKind === 'wallet' ? 'رقم المحفظة / الهاتف المرتبط' : 'رقم الحساب'}</label><input type="text" dir="ltr" value={bank.account_number ?? ''} onChange={(e) => setBankField({ account_number: e.target.value })} /></div>
+          {bankKind === 'bank' && (
+            <div className="field"><label className="lbl-row"><span className="lbl-ic"><CodeIcon size={18} /></span>SWIFT / BIC</label><input type="text" dir="ltr" value={bank.swift_code ?? ''} onChange={(e) => setBankField({ swift_code: e.target.value })} /></div>
+          )}
+        </div>
+        {bankKind === 'bank' ? (
+          <div className="field"><label className="lbl-row"><span className="lbl-ic"><LinkIcon size={18} /></span>IBAN</label><input type="text" dir="ltr" value={bank.iban ?? ''} onChange={(e) => setBankField({ iban: e.target.value })} /></div>
+        ) : (
+          <p style={{ color: 'var(--ink-soft)', fontSize: '.88rem', marginTop: 0 }}>
+            للمحافظ الإلكترونية رقم المحفظة غالباً هو رقم الهاتف المرتبط بها — لا حاجة لـ IBAN.
+          </p>
+        )}
+        <div className="field"><label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>{bankKind === 'wallet' ? 'ملاحظات' : 'ملاحظات الدفع'}</label><input type="text" value={bank.notes ?? ''} onChange={(e) => setBankField({ notes: e.target.value })} placeholder="مثال: اكتب اسمك في مرجع التحويل" /></div>
 
         <label style={{ fontWeight: 700, display: 'block', margin: '16px 0 8px' }}>من يرى بيانات البنك؟</label>
         {(
@@ -489,6 +586,37 @@ export default function EditProfilePage() {
       </div>
 
       {/* Share modes */}
+      <div className="form-card">
+        <h2 className="sec-title"><span className="sec-ic amber"><ReceiptIcon size={20} /></span>إشعارات تحويل واردة</h2>
+        <p style={{ color: 'var(--ink-soft)', lineHeight: 1.8 }}>
+          عندما يحوّل لك شخص مبلغاً ويرفع صورة الإشعار من بروفايلك العام، تظهر هنا مباشرة
+          (وتظهر أيضاً في تطبيقك مع تنبيه). يتفعّل هذا القسم تلقائياً عند حفظ بيانات البنك/المحفظة أعلاه.
+        </p>
+        <button type="button" className="btn secondary" onClick={() => void refreshTransfers()}>
+          <ReceiptIcon size={18} />تحديث القائمة
+        </button>
+        <div style={{ marginTop: 14 }}>
+          {transfers.length === 0 && <p style={{ color: 'var(--ink-soft)' }}>لا إشعارات واردة بعد.</p>}
+          {transfers.map((t) => (
+            <div className={`tr-card${t.seen ? '' : ' unseen'}`} key={t.id}>
+              <a href={t.receipt_url} target="_blank" rel="noreferrer">
+                <img className="tr-thumb" src={t.receipt_url} alt="إشعار تحويل" loading="lazy" />
+              </a>
+              <div className="tr-meta">
+                <div><strong>{t.sender_name}</strong>{!t.seen && <span className="new-tag">جديد</span>}</div>
+                <div className="tr-amount">{t.amount}</div>
+                {t.note && <div style={{ color: 'var(--ink-soft)', fontSize: '.88rem' }}>{t.note}</div>}
+                <div style={{ color: 'var(--ink-soft)', fontSize: '.8rem' }}>{new Date(t.created_at).toLocaleString('ar-EG')}</div>
+              </div>
+              {!t.seen && (
+                <button type="button" className="btn secondary" onClick={() => void actOnTransfer(t, 'seen')}>تمت المشاهدة</button>
+              )}
+              <button type="button" className="btn secondary" onClick={() => void actOnTransfer(t, 'delete')}>حذف</button>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="form-card">
         <h2 className="sec-title"><span className="sec-ic"><BriefcaseIcon size={20} /></span>أوضاع المشاركة</h2>
         <p style={{ color: '#475569', lineHeight: 1.8 }}>

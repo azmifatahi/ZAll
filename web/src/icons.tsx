@@ -249,6 +249,21 @@ export const CodeIcon = (p: IconProps) => (
   </Stroke>
 );
 
+export const ReceiptIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <path d="M5 2.8h14v18.4l-2.35-1.7-2.35 1.7-2.3-1.7-2.35 1.7-2.3-1.7L5 21.2z" />
+    <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+  </Stroke>
+);
+
+export const WalletIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <path d="M4 7.6A2.6 2.6 0 0 1 6.6 5H20v4.2" />
+    <path d="M4 7.6V18a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-7.6a1 1 0 0 0-1-1H6.6A2.6 2.6 0 0 1 4 7.6z" />
+    <circle cx="16.8" cy="15" r="1.1" fill="currentColor" stroke="none" />
+  </Stroke>
+);
+
 export const SparklesIcon = (p: IconProps) => (
   <Stroke {...p}>
     <path d="M12 3l1.9 4.8L18.7 9.7l-4.8 1.9L12 16.4l-1.9-4.8L5.3 9.7l4.8-1.9L12 3z" />

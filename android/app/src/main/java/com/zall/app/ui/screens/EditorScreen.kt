@@ -3,6 +3,24 @@ package com.zall.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import com.zall.app.data.CUSTOM_PROVIDER_ID
+import com.zall.app.data.ProviderKind
+import com.zall.app.data.findProvider
+import com.zall.app.data.providerKindFromDb
+import com.zall.app.data.providersOfKind
+import com.zall.app.ui.components.GradientButton
+import com.zall.app.ui.components.ProviderTile
+import com.zall.app.ui.components.SegmentedTabs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,6 +85,7 @@ import com.zall.app.viewmodel.AppViewModel
  * bank section with its reveal mode. Bank details are saved to the separate
  * owner-only bank_details table (never to the public view).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditorScreen(vm: AppViewModel) {
     val profile by vm.profile.collectAsState()
@@ -110,6 +129,21 @@ fun EditorScreen(vm: AppViewModel) {
     var iban by remember(b?.userId) { mutableStateOf(b?.iban ?: "") }
     var swiftCode by remember(b?.userId) { mutableStateOf(b?.swiftCode ?: "") }
     var bankNotes by remember(b?.userId) { mutableStateOf(b?.notes ?: "") }
+    var bankKind by remember(b?.userId) { mutableStateOf(providerKindFromDb(b?.kind)) }
+    var providerId by remember(b?.userId) {
+        mutableStateOf(
+            findProvider(providerKindFromDb(b?.kind), b?.provider ?: b?.bankName)?.id ?: CUSTOM_PROVIDER_ID,
+        )
+    }
+    var customProvider by remember(b?.userId) {
+        mutableStateOf(
+            if (findProvider(providerKindFromDb(b?.kind), b?.provider ?: b?.bankName) == null) {
+                b?.provider ?: b?.bankName ?: ""
+            } else {
+                ""
+            },
+        )
+    }
 
     var error by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -199,25 +233,148 @@ fun EditorScreen(vm: AppViewModel) {
             ToggleRow("الملفات المرفوعة", null, showFiles) { showFiles = it }
         }
 
-        // ---------- Bank ----------
-        SectionCard("الحساب البنكي / التحويل", icon = Icons.Filled.Lock) {
+        // ---------- Bank / wallet ----------
+        SectionCard("الحساب البنكي / المحفظة والتحويل", icon = Icons.Filled.Lock) {
             Text(
                 "محفوظة في جدول منفصل مقيد بحسابك فقط — الصفحة العامة لا تستطيع قراءتها إلا بالوضع المختار تالياً.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
+            SegmentedTabs(
+                options = listOf("bank" to "بنوك", "wallet" to "حلول مصرفية / تطبيقات"),
+                selected = if (bankKind == ProviderKind.WALLET) "wallet" else "bank",
+                onSelect = { key ->
+                    bankKind = if (key == "wallet") ProviderKind.WALLET else ProviderKind.BANK
+                    providerId = CUSTOM_PROVIDER_ID
+                    customProvider = ""
+                    if (bankKind == ProviderKind.WALLET) {
+                        iban = ""
+                        swiftCode = ""
+                    }
+                },
+            )
+            Spacer(Modifier.height(14.dp))
+
+            var providerMenuOpen by remember { mutableStateOf(false) }
+            val kindProviders = providersOfKind(bankKind)
+            val selectedProvider = kindProviders.firstOrNull { it.id == providerId }
+            val providerTileInitials = selectedProvider?.initials
+                ?: customProvider.trim().take(2).uppercase().ifBlank { if (bankKind == ProviderKind.WALLET) "WL" else "BK" }
+            val providerTileColor = selectedProvider?.color
+                ?: if (bankKind == ProviderKind.WALLET) 0xFF6D28D9 else 0xFF2563EB
+            val providerLabel = if (providerId == CUSTOM_PROVIDER_ID) {
+                customProvider.ifBlank { if (bankKind == ProviderKind.WALLET) "أخرى — اكتب الاسم يدوياً" else "بنك آخر — اكتب الاسم يدوياً" }
+            } else {
+                selectedProvider?.nameAr ?: ""
+            }
+            Text(
+                if (bankKind == ProviderKind.WALLET) "اختر المحفظة / التطبيق" else "اختر البنك",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.height(6.dp))
+            Box {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .clickable { providerMenuOpen = true }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProviderTile(providerTileInitials, providerTileColor, size = 42.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(providerLabel, fontWeight = FontWeight.SemiBold)
+                        selectedProvider?.let {
+                            Text(it.nameEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = "اختيار", tint = MaterialTheme.colorScheme.primary)
+                }
+                DropdownMenu(
+                    expanded = providerMenuOpen,
+                    onDismissRequest = { providerMenuOpen = false },
+                    modifier = Modifier.heightIn(max = 340.dp),
+                ) {
+                    kindProviders.forEach { provider ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ProviderTile(provider.initials, provider.color, size = 38.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(provider.nameAr, fontWeight = FontWeight.SemiBold)
+                                        Text(provider.nameEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            },
+                            onClick = {
+                                providerId = provider.id
+                                providerMenuOpen = false
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ProviderTile("+", 0xFF64748B, size = 38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    if (bankKind == ProviderKind.WALLET) "أخرى — اكتب الاسم يدوياً" else "بنك آخر — اكتب الاسم يدوياً",
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        },
+                        onClick = {
+                            providerId = CUSTOM_PROVIDER_ID
+                            providerMenuOpen = false
+                        },
+                    )
+                }
+            }
+
+            if (providerId == CUSTOM_PROVIDER_ID) {
+                Spacer(Modifier.height(10.dp))
+                LabeledField(
+                    if (bankKind == ProviderKind.WALLET) "اسم المحفظة / التطبيق" else "اسم البنك",
+                    customProvider, { customProvider = it },
+                    leading = { Icon(if (bankKind == ProviderKind.WALLET) Icons.Filled.AccountBalanceWallet else Icons.Filled.AccountBalance, contentDescription = null) },
+                )
+            }
             Spacer(Modifier.height(10.dp))
-            LabeledField("اسم البنك", bankName, { bankName = it }, leading = { Icon(Icons.Filled.AccountBalance, contentDescription = null) })
+            LabeledField(
+                if (bankKind == ProviderKind.WALLET) "اسم صاحب المحفظة" else "اسم صاحب الحساب",
+                accountHolder, { accountHolder = it },
+                leading = { Icon(Icons.Filled.Person, contentDescription = null) },
+            )
             Spacer(Modifier.height(10.dp))
-            LabeledField("اسم صاحب الحساب", accountHolder, { accountHolder = it }, leading = { Icon(Icons.Filled.Person, contentDescription = null) })
+            LabeledField(
+                if (bankKind == ProviderKind.WALLET) "رقم المحفظة / الهاتف المرتبط" else "رقم الحساب",
+                accountNumber, { accountNumber = it },
+                leading = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
+            )
+            if (bankKind == ProviderKind.BANK) {
+                Spacer(Modifier.height(10.dp))
+                LabeledField("IBAN", iban, { iban = it }, leading = { Icon(Icons.Filled.Link, contentDescription = null) })
+                Spacer(Modifier.height(10.dp))
+                LabeledField("SWIFT / BIC", swiftCode, { swiftCode = it }, leading = { Icon(Icons.Filled.Code, contentDescription = null) })
+            } else {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "للمحافظ الإلكترونية رقم المحفظة غالباً هو رقم الهاتف المرتبط بها — لا حاجة لـ IBAN.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(10.dp))
-            LabeledField("رقم الحساب", accountNumber, { accountNumber = it }, leading = { Icon(Icons.Filled.CreditCard, contentDescription = null) })
-            Spacer(Modifier.height(10.dp))
-            LabeledField("IBAN", iban, { iban = it }, leading = { Icon(Icons.Filled.Link, contentDescription = null) })
-            Spacer(Modifier.height(10.dp))
-            LabeledField("SWIFT / BIC", swiftCode, { swiftCode = it }, leading = { Icon(Icons.Filled.Code, contentDescription = null) })
-            Spacer(Modifier.height(10.dp))
-            LabeledField("ملاحظات الدفع", bankNotes, { bankNotes = it }, leading = { Icon(Icons.Filled.Edit, contentDescription = null) })
+            LabeledField(
+                if (bankKind == ProviderKind.WALLET) "ملاحظات" else "ملاحظات الدفع",
+                bankNotes, { bankNotes = it },
+                leading = { Icon(Icons.Filled.Edit, contentDescription = null) },
+            )
 
             Spacer(Modifier.height(14.dp))
             Text("من يرى بيانات البنك؟", fontWeight = FontWeight.Bold)
@@ -245,7 +402,10 @@ fun EditorScreen(vm: AppViewModel) {
             Text(it, color = MaterialTheme.colorScheme.error)
         }
 
-        Button(
+        GradientButton(
+            text = "حفظ البروفايل",
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Filled.Check,
             onClick = {
                 error = null
                 val draft = p.copy(
@@ -271,13 +431,20 @@ fun EditorScreen(vm: AppViewModel) {
                     showFiles = showFiles,
                     bankRevealMode = bankRevealMode,
                 )
+                val chosenProviderName = if (providerId == CUSTOM_PROVIDER_ID) {
+                    customProvider.trim()
+                } else {
+                    providersOfKind(bankKind).firstOrNull { it.id == providerId }?.nameAr ?: ""
+                }
                 val bankDraft = com.zall.app.data.BankDto(
                     userId = p.id,
-                    bankName = blank(bankName),
+                    kind = if (bankKind == ProviderKind.WALLET) "wallet" else "bank",
+                    provider = chosenProviderName.ifBlank { null },
+                    bankName = chosenProviderName.ifBlank { null },
                     accountHolder = blank(accountHolder),
                     accountNumber = blank(accountNumber),
-                    iban = blank(iban),
-                    swiftCode = blank(swiftCode),
+                    iban = if (bankKind == ProviderKind.WALLET) null else blank(iban),
+                    swiftCode = if (bankKind == ProviderKind.WALLET) null else blank(swiftCode),
                     notes = blank(bankNotes),
                 )
                 vm.saveProfile(
@@ -286,10 +453,7 @@ fun EditorScreen(vm: AppViewModel) {
                     onError = { e -> error = e },
                 )
             },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("حفظ البروفايل")
-        }
+        )
         Spacer(Modifier.height(24.dp))
     }
 }

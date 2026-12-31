@@ -25,6 +25,9 @@ export interface PublicProfile {
   active_mode_slug: string;
   view_count: number;
   updated_at: string;
+  /** True when the owner configured payment details (any reveal mode) —
+   *  the public page shows the transfer-receipt form only then. */
+  has_bank_details?: boolean;
 }
 
 /** Full owner row from the `profiles` table (authenticated, RLS-protected). */
@@ -61,6 +64,8 @@ export interface Profile {
 
 export interface BankDetails {
   user_id: string;
+  kind?: 'bank' | 'wallet';
+  provider?: string | null;
   bank_name: string | null;
   account_holder: string | null;
   account_number: string | null;
@@ -72,6 +77,8 @@ export interface BankDetails {
 
 /** Bank payload returned by the definer RPCs (no user_id). */
 export interface PublicBankDetails {
+  kind?: 'bank' | 'wallet';
+  provider?: string | null;
   bank_name: string | null;
   account_holder: string | null;
   account_number: string | null;
@@ -106,6 +113,18 @@ export interface UserFile {
   file_url: string;
   file_type: string | null;
   size_bytes: number | null;
+}
+
+/** Row in transfer_receipts (owner-visible list in app + editor). */
+export interface TransferReceipt {
+  id: string;
+  profile_id: string;
+  sender_name: string;
+  amount: string;
+  note: string | null;
+  receipt_url: string;
+  seen: boolean;
+  created_at: string;
 }
 
 export interface Session {

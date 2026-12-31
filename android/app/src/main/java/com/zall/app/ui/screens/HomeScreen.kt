@@ -59,10 +59,22 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zall.app.R
 import com.zall.app.data.Backend
 import com.zall.app.ui.components.SectionCard
+import com.zall.app.ui.components.UpdateControls
 import com.zall.app.ui.theme.ZAllGradient
 import com.zall.app.util.QrCode
 import com.zall.app.viewmodel.AppViewModel
@@ -81,6 +93,11 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
     var tempLink by remember { mutableStateOf<String?>(null) }
     var tempError by remember { mutableStateOf<String?>(null) }
     val updateAvailable by vm.updateAvailable.collectAsState()
+    val updateProgress by vm.updateProgress.collectAsState()
+    val updateReady by vm.updateReadyToInstall.collectAsState()
+    val latestVersionName by vm.latestVersionName.collectAsState()
+    val transfers by vm.transfers.collectAsState()
+    val unreadTransfers by vm.unreadTransfers.collectAsState()
 
     // Silent auto-update check on dashboard open (GitHub Release version.json)
     LaunchedEffect(Unit) { vm.checkForUpdate(manual = false) }
@@ -95,6 +112,17 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "headerScale",
     )
+    val headerTransition = rememberInfiniteTransition(label = "headerGrad")
+    val gradShift by headerTransition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "gradShift",
+    )
+    val headerBrush = Brush.linearGradient(
+        colors = ZAllGradient,
+        start = Offset(0f, 0f),
+        end = Offset(900f * (0.35f + gradShift), 700f * (1f - gradShift * 0.45f)),
+    )
 
     Column(
         modifier = Modifier
@@ -107,7 +135,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
             modifier = Modifier
                 .scale(headerScale)
                 .fillMaxWidth()
-                .background(Brush.linearGradient(ZAllGradient), RoundedCornerShape(22.dp))
+                .background(headerBrush, RoundedCornerShape(22.dp))
                 .padding(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,8 +165,14 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
                 listOf(R.drawable.ic_nfc to "NFC", R.drawable.ic_qr to "QR").forEach { (res, label) ->
+                    val pulse by headerTransition.animateFloat(
+                        initialValue = 0.95f, targetValue = 1.07f,
+                        animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "chipPulse",
+                    )
                     Box(
                         modifier = Modifier
+                            .graphicsLayer { scaleX = pulse; scaleY = pulse }
                             .size(46.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.2f)),
@@ -153,16 +187,90 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
 
         if (updateAvailable) {
             SectionCard("يتوفر تحديث جديد للتطبيق", icon = Icons.Filled.GetApp) {
-                Text("نسخة أحدث من ZAll منشورة الآن. نزّلها ثم ثبّتها فوق النسخة الحالية (بياناتك على السحابة ولن تضيع).")
+                Text("نسخة أحدث من ZAll جاهزة. يُنزَّل التحديث داخل التطبيق نفسه ثم يُثبَّت فوق النسخة الحالية — بياناتك على السحابة ولن تضيع.")
                 Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(Backend.APK_DOWNLOAD_URL)),
-                        )
-                    },
+                UpdateControls(
+                    progress = updateProgress,
+                    readyToInstall = updateReady,
+                    latestVersionName = latestVersionName,
+                    onDownload = { vm.downloadUpdateInApp() },
+                    onInstall = { vm.installDownloadedUpdate() },
+                )
+            }
+        }
+
+        if (transfers.isNotEmpty()) {
+            SectionCard("إشعارات تحويل واردة", icon = Icons.Filled.Notifications) {
+                Text(
+                    if (unreadTransfers > 0) "لديك $unreadTransfers إشعار جديد لم تتم مشاهدته بعد — اضغط «عرض الإشعار» لفتح الصورة وتأكيد الاستلام."
+                    else "كل الإشعارات تمت مشاهدتها.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                transfers.take(6).forEach { tr ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (tr.seen) MaterialTheme.colorScheme.surfaceVariant
+                                    else MaterialTheme.colorScheme.primaryContainer,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                tr.senderName.trim().firstOrNull()?.toString() ?: "؟",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr.senderName, fontWeight = FontWeight.SemiBold)
+                                if (!tr.seen) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(Color(0xFFDC2626))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        Text("جديد", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Text(tr.amount, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text(
+                                tr.createdAt.replace("T", " ").take(16),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = {
+                            vm.markTransferSeen(tr.id)
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tr.receiptUrl)))
+                        }) { Text("عرض الإشعار") }
+                    }
+                }
+                if (transfers.size > 6) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "و${transfers.size - 6} إشعاراً آخر — القائمة الكاملة في محرر الويب.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = { vm.refreshTransfers() },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Icon(Icons.Filled.GetApp, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("تحميل التحديث وتثبيته") }
+                ) { Text("تحديث قائمة الإشعارات") }
             }
         }
 
@@ -274,10 +382,16 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
 
         // Stats mini
         SectionCard("الزيارات", icon = Icons.Filled.Visibility) {
+            val animatedViews by animateIntAsState(
+                targetValue = (profile?.viewCount ?: 0).toInt(),
+                animationSpec = tween(900),
+                label = "views",
+            )
             Text(
-                "${profile?.viewCount ?: 0}",
+                "$animatedViews",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 "مرة فُتح فيها بروفايلك العام (تفاصيل آخر الزيارات في تبويب «المزيد»).",

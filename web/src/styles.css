@@ -378,6 +378,88 @@ a { color: var(--accent); }
   .radio-row:has(input:checked) { background: #2a2352; }
 }
 
+/* ---------- bank/wallet provider picker ---------- */
+.seg-tabs {
+  display: flex; gap: 6px; background: var(--card-soft);
+  border: 1.5px solid #e9e4fb; border-radius: 16px; padding: 6px; margin-bottom: 14px;
+}
+.seg-tab {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 11px 10px; border-radius: 12px; border: 0; cursor: pointer;
+  font-family: inherit; font-weight: 800; font-size: 0.98rem;
+  background: transparent; color: var(--ink-soft); transition: all 0.25s ease;
+}
+.seg-tab.active {
+  background: var(--grad); background-size: 160% 160%; color: #fff;
+  box-shadow: 0 8px 18px rgba(109, 40, 217, 0.32); transform: translateY(-1px);
+}
+.provider-row { display: flex; align-items: center; gap: 10px; }
+.provider-row select { flex: 1; min-width: 0; }
+.mono-tile {
+  display: inline-grid; place-items: center; border-radius: 13px; color: #fff;
+  font-weight: 900; flex: none; letter-spacing: 0.5px;
+  background-color: var(--tone, #6d28d9);
+  background-image: linear-gradient(135deg, var(--tone, #6d28d9), color-mix(in srgb, var(--tone, #6d28d9) 68%, #000));
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+}
+.mono-tile.big { width: 52px; height: 52px; font-size: 1.02rem; }
+.provider-chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: var(--card-soft); border: 1.5px solid #e9e4fb; border-radius: 16px;
+  padding: 8px; padding-inline-end: 14px; margin-bottom: 12px;
+}
+.provider-chip .mono-tile { width: 42px; height: 42px; font-size: 0.85rem; }
+.provider-chip strong { font-size: 1.02rem; }
+.kind-tag {
+  font-size: 0.72rem; font-weight: 800; color: var(--accent);
+  background: rgba(109, 40, 217, 0.12); padding: 2px 9px; border-radius: 999px;
+}
+
+/* ---------- landing marquee ---------- */
+@keyframes marqueeMove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee-title { text-align: center; color: var(--ink-soft); font-weight: 700; margin-top: 28px; }
+.marquee-wrap {
+  overflow: hidden; margin: 14px 0 4px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.marquee-track { display: flex; gap: 12px; width: max-content; direction: ltr; animation: marqueeMove 42s linear infinite; }
+.marquee-wrap:hover .marquee-track { animation-play-state: paused; }
+.mq-item {
+  display: inline-flex; align-items: center; gap: 9px;
+  background: rgba(255, 255, 255, 0.85); border: 1.5px solid #e9e4fb; border-radius: 999px;
+  padding: 6px; padding-inline-end: 16px; font-weight: 700; font-size: 0.92rem; white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+.mq-item .mono-tile { width: 33px; height: 33px; font-size: 0.72rem; border-radius: 10px; }
+
+/* ---------- transfer receipts (owner list) ---------- */
+.tr-card {
+  display: flex; gap: 12px; align-items: center;
+  background: var(--card-soft); border: 1.5px solid #e9e4fb; border-radius: 16px;
+  padding: 12px; margin-bottom: 10px;
+}
+.tr-card.unseen {
+  border-color: #c4b5fd;
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.09), var(--card-soft));
+  box-shadow: 0 8px 18px rgba(109, 40, 217, 0.15);
+}
+.tr-card img.tr-thumb { width: 58px; height: 58px; object-fit: cover; border-radius: 12px; flex: none; }
+.tr-meta { flex: 1; min-width: 0; }
+.tr-amount { font-weight: 900; font-size: 1.05rem; color: var(--accent); }
+.new-tag {
+  font-size: 0.7rem; font-weight: 800; background: #dc2626; color: #fff;
+  padding: 2px 9px; border-radius: 999px; margin-inline-start: 8px; vertical-align: middle;
+}
+.tr-sent { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 8px 0 2px; }
+.tr-sent .ok-ic { color: #0d9488; }
+.tr-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+
+@media (prefers-color-scheme: dark) {
+  .seg-tabs, .provider-chip, .tr-card { border-color: #37305e; }
+  .mq-item { background: rgba(36, 31, 66, 0.88); border-color: #37305e; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

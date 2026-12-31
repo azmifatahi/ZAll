@@ -53,12 +53,28 @@ data class ProfileDto(
 @Serializable
 data class BankDto(
     @SerialName("user_id") val userId: String,
+    /** "bank" | "wallet" — see Providers catalog / migration 003 */
+    @SerialName("kind") var kind: String = "bank",
+    @SerialName("provider") var provider: String? = null,
     @SerialName("bank_name") var bankName: String? = null,
     @SerialName("account_holder") var accountHolder: String? = null,
     @SerialName("account_number") var accountNumber: String? = null,
     var iban: String? = null,
     @SerialName("swift_code") var swiftCode: String? = null,
     var notes: String? = null,
+)
+
+
+@Serializable
+data class TransferReceiptDto(
+    val id: String = "",
+    @SerialName("profile_id") val profileId: String = "",
+    @SerialName("sender_name") val senderName: String = "",
+    val amount: String = "",
+    val note: String? = null,
+    @SerialName("receipt_url") val receiptUrl: String = "",
+    val seen: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
 )
 
 @Serializable

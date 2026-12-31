@@ -3,6 +3,7 @@ package com.zall.app.ui.screens
 import android.nfc.NfcAdapter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.zall.app.ui.components.NfcPulseRings
 import com.zall.app.ui.components.SectionCard
 import com.zall.app.util.QrCode
 import com.zall.app.viewmodel.AppViewModel
@@ -73,6 +75,8 @@ fun NfcToolsScreen(vm: AppViewModel) {
                 if (nfcAdapter.isEnabled) {
                     when (pending) {
                         NfcAction.WRITE -> {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { NfcPulseRings() }
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 "قرّب ظهر الهاتف من ملصق/بطاقة NFC الآن… (أبقِ الظهر ملاصقاً حتى تظهر رسالة النجاح)",
                                 fontWeight = FontWeight.SemiBold,
@@ -103,6 +107,8 @@ fun NfcToolsScreen(vm: AppViewModel) {
 
         SectionCard("قراءة شريحة NFC", icon = Icons.Filled.Search) {
             if (pending == NfcAction.READ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { NfcPulseRings() }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "قرّب أي شريحة NDEF لقراءة محتواها…",
                     fontWeight = FontWeight.SemiBold,
