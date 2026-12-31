@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.zall.app.ui.components.GradientButton
 import com.zall.app.ui.components.SectionCard
 import com.zall.app.viewmodel.AppViewModel
 
@@ -78,16 +81,18 @@ fun MediaScreen(vm: AppViewModel) {
     ) {
         SectionCard("الصورة الشخصية والغلاف", icon = Icons.Filled.AccountCircle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("رفع صورة شخصية")
-                }
-                OutlinedButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("رفع غلاف")
-                }
+                GradientButton(
+                    text = "رفع صورة شخصية",
+                    icon = Icons.Filled.AccountCircle,
+                    onClick = { avatarPicker.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                )
+                GradientButton(
+                    text = "رفع غلاف",
+                    icon = Icons.Filled.Image,
+                    onClick = { coverPicker.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                )
             }
             profile?.avatarUrl?.let { url ->
                 Spacer(Modifier.height(10.dp))
@@ -107,11 +112,11 @@ fun MediaScreen(vm: AppViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
-            Button(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("إضافة صورة للمعرض")
-            }
+            GradientButton(
+                text = "إضافة صورة للمعرض",
+                icon = Icons.Filled.PhotoLibrary,
+                onClick = { galleryPicker.launch("image/*") },
+            )
             if (gallery.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 // Fixed-height grid inside a scrollable column.
@@ -130,6 +135,7 @@ fun MediaScreen(vm: AppViewModel) {
                                 contentDescription = "صورة من المعرض",
                                 modifier = Modifier
                                     .size(100.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.imageUrl)))
                                     },
@@ -151,11 +157,11 @@ fun MediaScreen(vm: AppViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
-            Button(onClick = { filePicker.launch("*/*") }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("رفع ملف جديد")
-            }
+            GradientButton(
+                text = "رفع ملف جديد",
+                icon = Icons.Filled.CloudUpload,
+                onClick = { filePicker.launch("*/*") },
+            )
             Spacer(Modifier.height(8.dp))
             if (files.isEmpty()) {
                 Text("لا ملفات مرفوعة بعد.", color = MaterialTheme.colorScheme.onSurfaceVariant)

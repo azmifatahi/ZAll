@@ -2,7 +2,21 @@ package com.zall.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import com.zall.app.ui.components.GradientButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +78,42 @@ fun AuthScreen(vm: AppViewModel) {
             .fillMaxSize()
             .background(Brush.horizontalGradient(ZAllGradient)),
     ) {
+        val orbTransition = rememberInfiniteTransition(label = "orbs")
+        val drift by orbTransition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(5200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "drift",
+        )
+        val logoPulse by orbTransition.animateFloat(
+            initialValue = 1f, targetValue = 1.045f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "logoPulse",
+        )
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .size(270.dp)
+                    .offset(x = (-70f + drift * 46f).toInt().dp, y = (36f - drift * 30f).toInt().dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f)),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(210.dp)
+                    .offset(x = (56f - drift * 38f).toInt().dp, y = (-64f + drift * 26f).toInt().dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(120.dp)
+                    .offset(x = (-30f + drift * 22f).toInt().dp, y = (120f - drift * 18f).toInt().dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f)),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -75,7 +125,7 @@ fun AuthScreen(vm: AppViewModel) {
             Image(
                 painter = painterResource(R.drawable.ic_logo),
                 contentDescription = "ZAll logo",
-                modifier = Modifier.size(116.dp),
+                modifier = Modifier.size(116.dp).graphicsLayer { scaleX = logoPulse; scaleY = logoPulse },
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -166,23 +216,25 @@ fun AuthScreen(vm: AppViewModel) {
                             CircularProgressIndicator()
                         }
                     } else if (!isRegister) {
-                        Button(
-                            onClick = { error = null; vm.login(email, password) { e -> error = e } },
+                        GradientButton(
+                            text = "تسجيل الدخول",
+                            icon = Icons.Filled.Login,
                             enabled = email.isNotBlank() && password.isNotBlank(),
+                            onClick = { error = null; vm.login(email, password) { e -> error = e } },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                        ) { Text("تسجيل الدخول") }
+                        )
                         Spacer(Modifier.height(6.dp))
                         TextButton(onClick = { isRegister = true; error = null }) {
                             Text("ليس لديك حساب؟ أنشئ حساباً جديداً")
                         }
                     } else {
-                        Button(
-                            onClick = { error = null; vm.register(email, password) { e -> error = e } },
+                        GradientButton(
+                            text = "إنشاء الحساب",
+                            icon = Icons.Filled.PersonAdd,
                             enabled = email.isNotBlank() && password.length >= 6,
+                            onClick = { error = null; vm.register(email, password) { e -> error = e } },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                        ) { Text("إنشاء الحساب") }
+                        )
                         Spacer(Modifier.height(6.dp))
                         TextButton(onClick = { isRegister = false; error = null }) {
                             Text("لديك حساب بالفعل؟ سجل الدخول")

@@ -1,11 +1,14 @@
 package com.zall.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 /** User-selectable appearance (Settings in the app): follow the system,
  *  always light, or always dark. Persisted in SharedPreferences. */
@@ -64,6 +67,16 @@ private val DarkColors = darkColorScheme(
     error = Color(0xFFFCA5A5),
 )
 
+
+/** Lively rounded shapes used by cards/buttons/fields across the app. */
+val ZAllShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
 @Composable
 fun ZAllTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val dark = when (mode) {
@@ -73,6 +86,7 @@ fun ZAllTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Uni
     }
     MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
+        shapes = ZAllShapes,
         content = content,
     )
 }

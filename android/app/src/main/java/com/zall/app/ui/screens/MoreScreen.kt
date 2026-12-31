@@ -34,6 +34,7 @@ import com.zall.app.data.ShareModeDto
 import com.zall.app.ui.theme.ThemeMode
 import com.zall.app.ui.components.LabeledField
 import com.zall.app.ui.components.SectionCard
+import com.zall.app.ui.components.UpdateControls
 import com.zall.app.ui.components.ToggleRow
 import com.zall.app.viewmodel.AppViewModel
 
@@ -59,6 +60,9 @@ fun MoreScreen(vm: AppViewModel) {
     val themeMode by vm.themeMode.collectAsState()
     val checkingUpdate by vm.checkingUpdate.collectAsState()
     val updateAvailable by vm.updateAvailable.collectAsState()
+    val updateProgress by vm.updateProgress.collectAsState()
+    val updateReady by vm.updateReadyToInstall.collectAsState()
+    val latestVersionName by vm.latestVersionName.collectAsState()
     val context = LocalContext.current
 
     var selectedSlug by remember { mutableStateOf<String?>(null) }
@@ -247,19 +251,18 @@ fun MoreScreen(vm: AppViewModel) {
             Spacer(Modifier.height(8.dp))
             if (updateAvailable) {
                 Text(
-                    "يتوفر تحديث أحدث! نزّله وثبّته فوق النسخة الحالية — بياناتك محفوظة على السحابة.",
+                    "يتوفر تحديث أحدث! يُحمَّل داخل التطبيق نفسه ثم يُثبَّت فوق النسخة الحالية — بياناتك محفوظة على السحابة.",
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(Backend.APK_DOWNLOAD_URL)),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("تحميل التحديث وتثبيته") }
+                Spacer(Modifier.height(10.dp))
+                UpdateControls(
+                    progress = updateProgress,
+                    readyToInstall = updateReady,
+                    latestVersionName = latestVersionName,
+                    onDownload = { vm.downloadUpdateInApp() },
+                    onInstall = { vm.installDownloadedUpdate() },
+                )
                 Spacer(Modifier.height(8.dp))
             }
             OutlinedButton(
@@ -271,7 +274,7 @@ fun MoreScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "التحقق التلقائي يعمل عند فتح الشاشة الرئيسية. التثبيت يتم عبر النظام للتأكيد الأمني.",
+                "التحقق التلقائي يعمل عند فتح الشاشة الرئيسية. التحميل والتثبيت يحدثان داخل التطبيق دون الخروج منه.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

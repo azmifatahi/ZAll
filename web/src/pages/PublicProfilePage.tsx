@@ -15,13 +15,16 @@ import {
   incrementView,
   profileUrl,
   publicBaseUrl,
+  submitTransferReceipt,
+  uploadReceiptAnonymous,
 } from '../supabaseApi';
 import {
   AtSignIcon, BankIcon, CardIcon, CheckIcon, CodeIcon, CopyIcon, DownloadIcon,
   EditIcon, FacebookIcon, FileIcon, GlobeIcon, ImageIcon, InstagramIcon,
-  LinkedInIcon, MailIcon, MapPinIcon, NfcIcon, PhoneIcon, QrIcon, ShareIcon,
-  TelegramIcon, UserIcon, WhatsAppIcon, XIcon,
+  LinkedInIcon, MailIcon, MapPinIcon, NfcIcon, PhoneIcon, QrIcon, ReceiptIcon, ShareIcon,
+  TelegramIcon, UserIcon, WalletIcon, WhatsAppIcon, XIcon,
 } from '../icons';
+import { providerDisplay } from '../providers';
 
 function whatsappUrl(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '').replace(/^00/, '');
@@ -90,6 +93,13 @@ export default function PublicProfilePage({ username }: { username: string }) {
   const [bankViaTemp, setBankViaTemp] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [notFound, setNotFound] = useState(false);
+  const [trName, setTrName] = useState('');
+  const [trAmount, setTrAmount] = useState('');
+  const [trNote, setTrNote] = useState('');
+  const [trFile, setTrFile] = useState<File | null>(null);
+  const [trBusy, setTrBusy] = useState(false);
+  const [trError, setTrError] = useState<string | null>(null);
+  const [trDone, setTrDone] = useState<{ wa?: string; mail?: string } | null>(null);
   const counted = useRef(false);
 
   useEffect(() => {
@@ -184,6 +194,39 @@ export default function PublicProfilePage({ username }: { username: string }) {
   if (profile.telegram) socials.push({ label: 'Telegram', url: socialUrl('telegram', profile.telegram), icon: <TelegramIcon size={26} /> });
   if (profile.website) socials.push({ label: 'الموقع', url: socialUrl('site', profile.website), icon: <GlobeIcon size={21} /> });
   if (profile.public_email) socials.push({ label: 'البريد', url: `mailto:${profile.public_email}`, icon: <MailIcon size={21} /> });
+
+  const bankDisplay = bank ? providerDisplay(bank.kind ?? 'bank', bank.provider || bank.bank_name) : null;
+
+  async function submitTransfer() {
+    if (!profile) return;
+    if (!trName.trim() || !trAmount.trim() || !trFile) {
+      setTrError('فضلاً أكمل الاسم والمبلغ وارفع صورة الإشعار.');
+      return;
+    }
+    setTrBusy(true);
+    setTrError(null);
+    try {
+      const url = await uploadReceiptAnonymous(profile.id, trFile);
+      const note = trNote.trim() || null;
+      await submitTransferReceipt(profile.id, trName.trim(), trAmount.trim(), note, url);
+      const msg =
+        `إشعار تحويل جديد عبر ZAll%0A` +
+        `الاسم: ${trName.trim()}%0Aالمبلغ: ${trAmount.trim()}` +
+        (note ? `%0Aملاحظة: ${note}` : '') +
+        `%0Aوصلتك صورة الإشعار في تطبيق ZAll (قسم إشعارات التحويل).`;
+      const wa = profile.whatsapp
+        ? `https://wa.me/${profile.whatsapp.replace(/[^\d]/g, '').replace(/^00/, '')}?text=${msg}`
+        : undefined;
+      const mail = profile.public_email
+        ? `mailto:${profile.public_email}?subject=${encodeURIComponent('إشعار تحويل جديد — ZAll')}&body=${msg}`
+        : undefined;
+      setTrDone({ wa, mail });
+    } catch (e) {
+      setTrError((e as Error).message);
+    } finally {
+      setTrBusy(false);
+    }
+  }
 
   return (
     <div className="wrap profile-card">
@@ -296,7 +339,14 @@ export default function PublicProfilePage({ username }: { username: string }) {
 
       {bank && (
         <section className="section rise" style={rise('490ms')}>
-          <h2 className="sec-title"><span className="sec-ic amber"><BankIcon size={20} /></span>بيانات التحويل البنكي</h2>
+          <h2 className="sec-title"><span className="sec-ic amber">{bank.kind === 'wallet' ? <WalletIcon size={20} /> : <BankIcon size={20} />}</span>{bank.kind === 'wallet' ? 'بيانات المحفظة الإلكترونية' : 'بيانات التحويل البنكي'}</h2>
+          {bankDisplay && (
+            <div className="provider-chip">
+              <span className="mono-tile" style={{ '--tone': bankDisplay.color } as CSSProperties}>{bankDisplay.initials}</span>
+              <strong>{bankDisplay.label}</strong>
+              <span className="kind-tag">{bank.kind === 'wallet' ? 'محفظة إلكترونية' : 'حساب بنكي'}</span>
+            </div>
+          )}
           {bankViaTemp && (
             <div className="notice" style={{ marginTop: 0, marginBottom: 12 }}>
               هذه البيانات ظهرت لك عبر رابط مؤقت شاركه صاحب البروفايل معك.
@@ -305,14 +355,76 @@ export default function PublicProfilePage({ username }: { username: string }) {
           )}
           <table className="bank-table">
             <tbody>
-              {bank.bank_name && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><BankIcon size={18} /></span>البنك</span></td><td>{bank.bank_name}</td></tr>}
+              {bank.bank_name && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic">{bank.kind === 'wallet' ? <WalletIcon size={18} /> : <BankIcon size={18} />}</span>{bank.kind === 'wallet' ? 'المحفظة' : 'البنك'}</span></td><td>{bank.bank_name}</td></tr>}
               {bank.account_holder && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><UserIcon size={18} /></span>اسم الحساب</span></td><td>{bank.account_holder}</td></tr>}
-              {bank.account_number && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><CardIcon size={18} /></span>رقم الحساب</span></td><td><CopyableValue value={bank.account_number} /></td></tr>}
+              {bank.account_number && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><CardIcon size={18} /></span>{bank.kind === 'wallet' ? 'رقم المحفظة' : 'رقم الحساب'}</span></td><td><CopyableValue value={bank.account_number} /></td></tr>}
               {bank.iban && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><CodeIcon size={18} /></span>IBAN</span></td><td><CopyableValue value={bank.iban} /></td></tr>}
               {bank.swift_code && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><CodeIcon size={18} /></span>SWIFT / BIC</span></td><td><CopyableValue value={bank.swift_code} /></td></tr>}
               {bank.notes && <tr className="bank-row"><td><span className="bank-label"><span className="b-ic"><EditIcon size={18} /></span>ملاحظات</span></td><td>{bank.notes}</td></tr>}
             </tbody>
           </table>
+        </section>
+      )}
+
+
+      {profile.has_bank_details && (
+        <section className="section rise" style={rise('520ms')}>
+          <h2 className="sec-title"><span className="sec-ic amber"><ReceiptIcon size={20} /></span>حوّلت مبلغاً؟ أرسل إشعار التحويل</h2>
+          {trDone ? (
+            <div className="tr-sent pop">
+              <span className="ok-ic"><CheckIcon size={52} /></span>
+              <strong>تم إرسال إشعار التحويل بنجاح</strong>
+              <p style={{ color: 'var(--ink-soft)', margin: 0 }}>
+                وصل الإشعار إلى صاحب البروفايل ويظهر الآن في تطبيقه. يمكنك أيضاً إخطاره مباشرة:
+              </p>
+              <div className="tr-actions">
+                {trDone.wa && (
+                  <a className="btn" style={{ background: 'linear-gradient(135deg,#25d366,#128c7e)' }} href={trDone.wa} target="_blank" rel="noreferrer">
+                    <WhatsAppIcon size={19} />إبلاغ عبر واتساب
+                  </a>
+                )}
+                {trDone.mail && (
+                  <a className="btn secondary" href={trDone.mail}>
+                    <MailIcon size={19} />إبلاغ عبر الإيميل
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => { setTrDone(null); setTrName(''); setTrAmount(''); setTrNote(''); setTrFile(null); }}
+                >
+                  إرسال إشعار آخر
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p style={{ color: 'var(--ink-soft)', marginTop: 0, lineHeight: 1.85 }}>
+                بعد التحويل ارفع لقطة الإشعار هنا — تصل مباشرة إلى صاحب البروفايل في تطبيقه
+                (مع تنبيه «تحويل جديد»)، ويمكنك أيضاً إخطاره فوراً عبر واتساب أو الإيميل بعد الإرسال.
+              </p>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>اسمك الكامل</label>
+                <input type="text" value={trName} onChange={(e) => setTrName(e.target.value)} placeholder="مثال: أحمد محمد" />
+              </div>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>المبلغ المحوَّل</label>
+                <input type="text" dir="ltr" value={trAmount} onChange={(e) => setTrAmount(e.target.value)} placeholder="مثال: 150,000 SDG" />
+              </div>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>ملاحظة (اختياري)</label>
+                <input type="text" value={trNote} onChange={(e) => setTrNote(e.target.value)} placeholder="أي تفصيل إضافي…" />
+              </div>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><ImageIcon size={18} /></span>صورة إشعار التحويل</label>
+                <input type="file" accept="image/*,application/pdf" onChange={(e) => setTrFile(e.target.files?.[0] ?? null)} />
+              </div>
+              {trError && <div className="error-box" style={{ marginTop: 0 }}>{trError}</div>}
+              <button type="button" className="btn" disabled={trBusy} onClick={() => void submitTransfer()} style={{ width: '100%' }}>
+                <ReceiptIcon size={19} />{trBusy ? 'جارٍ إرسال الإشعار…' : 'إرسال إشعار التحويل'}
+              </button>
+            </>
+          )}
         </section>
       )}
 

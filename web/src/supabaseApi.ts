@@ -6,6 +6,7 @@ import type {
   PublicProfile,
   Session,
   ShareMode,
+  TransferReceipt,
   UserFile,
 } from './types';
 
@@ -364,6 +365,92 @@ export async function uploadToStorage(
   });
   if (!res.ok) throw new Error(`فشل الرفع (${res.status}): ${(await res.text()).slice(0, 200)}`);
   return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
+}
+
+
+// ------------------------------------------------------ transfer receipts
+// Visitors (anon) upload a payment screenshot + name/amount on a public
+// profile; the owner sees them in the app/editor (RLS: owner-only reads).
+
+export async function uploadReceiptAnonymous(profileId: string, file: File): Promise<string> {
+  let body: Blob = file;
+  let mime = file.type || 'application/octet-stream';
+  let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  if (file.type.startsWith('image/')) {
+    const jpeg = await compressImageToJpeg(file).catch(() => null);
+    if (jpeg) {
+      body = jpeg;
+      mime = 'image/jpeg';
+      ext = 'jpg';
+    }
+  }
+  const path = `${profileId}/${crypto.randomUUID()}.${ext}`;
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/receipts/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${ANON_KEY}`,
+      'Content-Type': mime,
+      'x-upsert': 'true',
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`فشل رفع صورة الإشعار (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  return `${SUPABASE_URL}/storage/v1/object/public/receipts/${path}`;
+}
+
+export async function submitTransferReceipt(
+  profileId: string,
+  senderName: string,
+  amount: string,
+  note: string | null,
+  receiptUrl: string,
+): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/transfer_receipts`, {
+    method: 'POST',
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${ANON_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify({
+      profile_id: profileId,
+      sender_name: senderName,
+      amount,
+      note,
+      receipt_url: receiptUrl,
+    }),
+  });
+  if (!res.ok) throw new Error(`فشل إرسال الإشعار (${res.status}): ${(await res.text()).slice(0, 200)}`);
+}
+
+export async function getMyTransfers(s: Session): Promise<TransferReceipt[]> {
+  return request<TransferReceipt[]>(
+    `/rest/v1/transfer_receipts?profile_id=eq.${s.user_id}&order=created_at.desc&limit=50`,
+    {},
+    s.access_token,
+  );
+}
+
+export async function markTransferSeen(s: Session, id: string): Promise<void> {
+  await request(
+    `/rest/v1/transfer_receipts?id=eq.${id}`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ seen: true }),
+    },
+    s.access_token,
+  );
+}
+
+export async function deleteMyTransfer(s: Session, id: string): Promise<void> {
+  await request(
+    `/rest/v1/transfer_receipts?id=eq.${id}`,
+    { method: 'DELETE', headers: { Prefer: 'return=minimal' } },
+    s.access_token,
+  );
 }
 
 export async function addGalleryItem(s: Session, imageUrl: string): Promise<void> {

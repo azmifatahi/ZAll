@@ -11,6 +11,9 @@ import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
 import com.zall.app.data.Backend
 import com.zall.app.data.BankDto
 import com.zall.app.data.EmailConfirmationRequired
@@ -18,6 +21,7 @@ import com.zall.app.data.ProfileDto
 import com.zall.app.data.Session
 import com.zall.app.data.SessionStore
 import com.zall.app.data.ShareModeDto
+import com.zall.app.data.TransferReceiptDto
 import com.zall.app.data.UserFileDto
 import com.zall.app.BuildConfig
 import com.zall.app.nfc.NfcTagWriter
@@ -102,7 +106,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             _checkingUpdate.value = true
             try {
-                val remote = backend.fetchLatestVersionCode()
+                val (remote, remoteName) = backend.fetchLatestVersionInfo()
+                _latestVersionName.value = remoteName
                 if (remote != null && remote > BuildConfig.VERSION_CODE) {
                     _updateAvailable.value = true
                     _message.value = "يتوفر تحديث جديد للتطبيق — راجعه من «المزيد ← التحديثات»"
@@ -118,6 +123,96 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _checkingUpdate.value = false
             }
+        }
+    }
+
+
+    // ------------------------------------------------- in-app update download
+    // Downloads the new APK into the app cache with progress, then hands it
+    // to the system installer — the user never leaves the app.
+    private val _updateProgress = MutableStateFlow<Int?>(null)
+    val updateProgress: StateFlow<Int?> = _updateProgress
+
+    private val _updateReadyToInstall = MutableStateFlow(false)
+    val updateReadyToInstall: StateFlow<Boolean> = _updateReadyToInstall
+
+    private val _latestVersionName = MutableStateFlow<String?>(null)
+    val latestVersionName: StateFlow<String?> = _latestVersionName
+
+    private fun downloadedApkFile(): File =
+        File(getApplication<Application>().cacheDir, "updates/zall-latest.apk")
+
+    fun downloadUpdateInApp() {
+        if (_updateProgress.value != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _updateProgress.value = 0
+            _updateReadyToInstall.value = false
+            try {
+                backend.downloadApkWithProgress(Backend.APK_DOWNLOAD_URL, downloadedApkFile()) { pct ->
+                    _updateProgress.value = pct
+                }
+                _updateReadyToInstall.value = true
+                _message.value = "اكتمل تحميل التحديث — اضغط «تثبيت التحديث» لإكماله"
+            } catch (e: Exception) {
+                _message.value = "فشل تحميل التحديث: ${e.message}"
+            } finally {
+                _updateProgress.value = null
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val ctx = getApplication<Application>()
+        val file = downloadedApkFile()
+        if (!file.exists()) {
+            downloadUpdateInApp()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(intent)
+        } catch (e: Exception) {
+            _message.value = "تعذر فتح المثبّت (${e.message}) — من إعدادات الهاتف فعّل «تثبيت التطبيقات غير المعروفة» لتطبيق ZAll ثم حاول مجدداً"
+        }
+    }
+
+    // ------------------------------------------------- incoming transfer receipts
+    private val _transfers = MutableStateFlow<List<TransferReceiptDto>>(emptyList())
+    val transfers: StateFlow<List<TransferReceiptDto>> = _transfers
+
+    private val _unreadTransfers = MutableStateFlow(0)
+    val unreadTransfers: StateFlow<Int> = _unreadTransfers
+
+    private fun publishTransfers(rows: List<TransferReceiptDto>) {
+        _transfers.value = rows
+        _unreadTransfers.value = rows.count { !it.seen }
+    }
+
+    fun refreshTransfers() {
+        val s = _session.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { backend.getTransfers(s.accessToken, s.userId) }
+                .onSuccess { publishTransfers(it) }
+        }
+    }
+
+    fun markTransferSeen(receiptId: String) {
+        val s = _session.value ?: return
+        publishTransfers(_transfers.value.map { if (it.id == receiptId) it.copy(seen = true) else it })
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { backend.markTransferSeen(s.accessToken, receiptId) }
+        }
+    }
+
+    fun deleteTransfer(receiptId: String) {
+        val s = _session.value ?: return
+        publishTransfers(_transfers.value.filter { it.id != receiptId })
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { backend.deleteTransfer(s.accessToken, receiptId) }
         }
     }
 
@@ -241,6 +336,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _modes.value = backend.getModes(s.accessToken, s.userId)
                 _gallery.value = backend.getGallery(s.accessToken, s.userId)
                 _files.value = backend.getFiles(s.accessToken, s.userId)
+                runCatching { backend.getTransfers(s.accessToken, s.userId) }
+                    .onSuccess { publishTransfers(it) }
                 refreshNfcCache()
             } catch (e: Exception) {
                 _message.value = "تعذر تحميل البيانات: ${e.message}"

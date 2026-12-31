@@ -9,10 +9,42 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
+import com.zall.app.ui.theme.ZAllGradient
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +67,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material.icons.filled.Nfc
 import com.zall.app.ui.screens.AuthScreen
 import com.zall.app.ui.screens.EditorScreen
 import com.zall.app.ui.screens.HomeScreen
@@ -51,7 +84,7 @@ private val TABS = listOf(
     Tab("الرئيسية", Icons.Filled.Home),
     Tab("البروفايل", Icons.Filled.Edit),
     Tab("الوسائط", Icons.Filled.PhotoLibrary),
-    Tab("NFC و QR", Icons.Filled.WifiTethering),
+    Tab("NFC و QR", Icons.Filled.Nfc),
     Tab("المزيد", Icons.Filled.MoreHoriz),
 )
 
@@ -165,28 +198,35 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val unreadTransfers by vm.unreadTransfers.collectAsState()
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar {
-                    TABS.forEachIndexed { index, tab ->
-                        NavigationBarItem(
-                            selected = tabIndex == index,
-                            onClick = { tabIndex = index },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
+                ZAllBottomBar(
+                    selectedIndex = tabIndex,
+                    onSelect = { tabIndex = it },
+                    unreadTransfers = unreadTransfers,
+                )
             },
         ) { padding ->
-            androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
-                when (tabIndex) {
-                    0 -> HomeScreen(vm, onGoToEditor = { tabIndex = 1 })
-                    1 -> EditorScreen(vm)
-                    2 -> MediaScreen(vm)
-                    3 -> NfcToolsScreen(vm)
-                    else -> MoreScreen(vm)
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                AnimatedContent(
+                    targetState = tabIndex,
+                    transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally(initialOffsetX = { it / 3 * dir }) + fadeIn(tween(260))) togetherWith
+                            (slideOutHorizontally(targetOffsetX = { -it / 3 * dir }) + fadeOut(tween(200)))
+                    },
+                    label = "tabContent",
+                ) { index ->
+                    when (index) {
+                        0 -> HomeScreen(vm, onGoToEditor = { tabIndex = 1 })
+                        1 -> EditorScreen(vm)
+                        2 -> MediaScreen(vm)
+                        3 -> NfcToolsScreen(vm)
+                        else -> MoreScreen(vm)
+                    }
                 }
             }
         }
@@ -197,6 +237,96 @@ class MainActivity : ComponentActivity() {
                 "",
                 modifier = Modifier.padding(0.dp),
             )
+        }
+    }
+}
+
+/**
+ * Floating gradient bottom bar: the selected tab expands into a violet->teal
+ * pill with a bouncy icon, others stay quiet; Home shows a red badge with
+ * the count of unseen transfer receipts.
+ */
+@Composable
+private fun ZAllBottomBar(selectedIndex: Int, onSelect: (Int) -> Unit, unreadTransfers: Int) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(12.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(28.dp))
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TABS.forEachIndexed { index, tab ->
+                val selected = index == selectedIndex
+                val scale by animateFloatAsState(
+                    targetValue = if (selected) 1.16f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "tabScale$index",
+                )
+                val iconColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "tabColor$index",
+                )
+                Box(
+                    modifier = Modifier
+                        .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            if (selected) Brush.horizontalGradient(ZAllGradient)
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = if (selected) 13.dp else 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.label,
+                                tint = iconColor,
+                                modifier = Modifier.size(23.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                            )
+                            if (index == 0 && unreadTransfers > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 7.dp, y = (-7).dp)
+                                        .size(19.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFDC2626)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (unreadTransfers > 9) "9+" else "$unreadTransfers",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                        AnimatedVisibility(visible = selected) {
+                            Text(
+                                tab.label,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
