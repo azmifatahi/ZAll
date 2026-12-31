@@ -86,6 +86,7 @@ import com.zall.app.ui.screens.HomeScreen
 import com.zall.app.ui.screens.MediaScreen
 import com.zall.app.ui.screens.MoreScreen
 import com.zall.app.ui.screens.TransfersScreen
+import com.zall.app.util.TransferNotifications
 import com.zall.app.ui.screens.NfcToolsScreen
 import com.zall.app.ui.theme.ZAllTheme
 import com.zall.app.viewmodel.AppViewModel
@@ -197,8 +198,14 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val rootCtx = LocalContext.current
         LaunchedEffect(session?.userId) {
-            if (session != null) vm.loadAll()
+            if (session != null) {
+                vm.loadAll()
+                // Background poll so transfer alerts reach the phone bar
+                // even when the app is closed (WorkManager, ~15 min).
+                TransferNotifications.enqueuePolling(rootCtx)
+            }
         }
 
         var tabIndex by remember { mutableIntStateOf(0) }
@@ -219,7 +226,7 @@ class MainActivity : ComponentActivity() {
         var prevUnread by remember { mutableIntStateOf(-1) }
         val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         LaunchedEffect(Unit) {
-            ensureTransferChannel(notifContext)
+            TransferNotifications.ensureChannel(notifContext)
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(notifContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -228,7 +235,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(unreadTransfers) {
             if (prevUnread >= 0 && unreadTransfers > prevUnread) {
-                postTransferNotification(notifContext, unreadTransfers)
+                TransferNotifications.notifyNewTransfers(notifContext, unreadTransfers)
             }
             prevUnread = unreadTransfers
         }
@@ -362,47 +369,5 @@ private fun ZAllBottomBar(selectedIndex: Int, onSelect: (Int) -> Unit, unreadTra
                 }
             }
         }
-    }
-}
-
-/** Local notification channel for incoming-transfer alerts. */
-private fun ensureTransferChannel(ctx: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel("zall_transfers") == null) {
-            nm.createNotificationChannel(
-                NotificationChannel("zall_transfers", "تحويلات ZAll", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "تنبيهات التحويلات الواردة الجديدة"
-                },
-            )
-        }
-    }
-}
-
-/** Posts a phone notification (with the unread count) for new transfers. */
-private fun postTransferNotification(ctx: Context, count: Int) {
-    runCatching {
-        val intent = Intent(ctx, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            ctx, 0, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val text = if (count == 1) {
-            "وصلك تحويل جديد — افتح قسم «التحويلات» لعرض الإشعار"
-        } else {
-            "لديك $count تحويلات واردة جديدة — افتح قسم «التحويلات»"
-        }
-        val notif = NotificationCompat.Builder(ctx, "zall_transfers")
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("تحويل جديد في ZAll")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setAutoCancel(true)
-            .setContentIntent(pi)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        NotificationManagerCompat.from(ctx).notify(1001, notif)
     }
 }

@@ -215,18 +215,9 @@ export default function PublicProfilePage({ username }: { username: string }) {
         recipientName: trRecName.trim(),
         recipientAccount: trRecAccount.trim(),
       });
-      const msg =
-        `إشعار تحويل جديد عبر ZAll%0A` +
-        `الاسم: ${trName.trim()}%0Aالمبلغ: ${trAmount.trim()}` +
-        (note ? `%0Aملاحظة: ${note}` : '') +
-        `%0Aوصلتك صورة الإشعار في تطبيق ZAll (قسم إشعارات التحويل).`;
-      const wa = profile.whatsapp
-        ? `https://wa.me/${profile.whatsapp.replace(/[^\d]/g, '').replace(/^00/, '')}?text=${msg}`
-        : undefined;
-      const mail = profile.public_email
-        ? `mailto:${profile.public_email}?subject=${encodeURIComponent('إشعار تحويل جديد — ZAll')}&body=${msg}`
-        : undefined;
-      setTrDone({ wa, mail });
+      // The SYSTEM notifies the owner automatically (in-app + WhatsApp) —
+      // the sender never sends anything manually.
+      setTrDone({});
     } catch (e) {
       setTrError((e as Error).message);
     } finally {
@@ -381,19 +372,10 @@ export default function PublicProfilePage({ username }: { username: string }) {
               <span className="ok-ic"><CheckIcon size={52} /></span>
               <strong>تم إرسال إشعار التحويل بنجاح</strong>
               <p style={{ color: 'var(--ink-soft)', margin: 0 }}>
-                وصل الإشعار إلى صاحب البروفايل ويظهر الآن في تطبيقه. يمكنك أيضاً إخطاره مباشرة:
+                وصل الإشعار مباشرة إلى صاحب البروفايل في قسم «التحويلات» داخل تطبيقه،
+                وأرسل له النظام تلقائياً تنبيه واتساب — لا حاجة لأي إرسال يدوي منك.
               </p>
               <div className="tr-actions">
-                {trDone.wa && (
-                  <a className="btn" style={{ background: 'linear-gradient(135deg,#25d366,#128c7e)' }} href={trDone.wa} target="_blank" rel="noreferrer">
-                    <WhatsAppIcon size={19} />إبلاغ عبر واتساب
-                  </a>
-                )}
-                {trDone.mail && (
-                  <a className="btn secondary" href={trDone.mail}>
-                    <MailIcon size={19} />إبلاغ عبر الإيميل
-                  </a>
-                )}
                 <button
                   type="button"
                   className="btn secondary"

@@ -138,6 +138,10 @@ dependencies {
     // Images (avatar/cover/gallery from Supabase Storage public URLs)
     implementation("io.coil-kt:coil-compose:2.7.0")
 
+    // Background transfer polling (15 min) -> phone-bar notification even
+    // when the app is closed (best-effort until FCM is configured).
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     // QR code generation (fallback share path, essential for iOS)
     implementation("com.google.zxing:core:3.5.3")
 
