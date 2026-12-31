@@ -135,14 +135,15 @@ create index if not exists transfer_receipts_profile_idx
 
 alter table public.transfer_receipts enable row level security;
 
--- Anyone (the visitor page is public) may submit a receipt for an existing
--- profile; the receipt_url must point into our public receipts bucket.
+-- Anyone (the visitor page is public) may submit a receipt; the
+-- receipt_url must point into our public receipts bucket. NOTE: do NOT
+-- add an EXISTS subquery against public.profiles here — the anon role has
+-- no SELECT privilege on that table (only on the public_profiles view),
+-- which made every visitor insert fail with 401 permission denied.
+-- The profile_id FK still guarantees the profile exists. (Fixed by 004.)
 create policy "anon can submit transfer receipts"
     on public.transfer_receipts for insert to anon, authenticated
-    with check (
-        exists (select 1 from public.profiles p where p.id = profile_id)
-        and receipt_url like '%/object/public/receipts/%'
-    );
+    with check (receipt_url like '%/object/public/receipts/%');
 
 create policy "owner reads own transfers"
     on public.transfer_receipts for select to authenticated
