@@ -69,12 +69,34 @@ data class BankDto(
 data class TransferReceiptDto(
     val id: String = "",
     @SerialName("profile_id") val profileId: String = "",
+    /** ZAll user who sent it (null when a public-page visitor uploaded). */
+    @SerialName("sender_user_id") val senderUserId: String? = null,
     @SerialName("sender_name") val senderName: String = "",
     val amount: String = "",
     val note: String? = null,
     @SerialName("receipt_url") val receiptUrl: String = "",
     val seen: Boolean = false,
+    /** Destination name shown on the receipt — auto-checked by trigger. */
+    @SerialName("recipient_name") val recipientName: String? = null,
+    /** Destination account/IBAN/phone shown on the receipt. */
+    @SerialName("recipient_account") val recipientAccount: String? = null,
+    /** "matched" | "unmatched" | "unknown" — computed server-side. */
+    @SerialName("match_status") val matchStatus: String = "unknown",
+    /** Numeric amount parsed server-side (for totals/reports). */
+    @SerialName("amount_value") val amountValue: Double? = null,
     @SerialName("created_at") val createdAt: String = "",
+)
+
+/** One row of the find_transfer_recipient RPC (auto-match / user search). */
+@Serializable
+data class TransferRecipientDto(
+    @SerialName("profile_id") val profileId: String = "",
+    val username: String = "",
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("bank_kind") val bankKind: String? = null,
+    @SerialName("bank_provider") val bankProvider: String? = null,
+    @SerialName("matched_on") val matchedOn: String = "",
 )
 
 @Serializable

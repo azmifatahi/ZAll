@@ -42,6 +42,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import coil.compose.AsyncImage
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -51,12 +60,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -218,9 +223,33 @@ fun FadeUp(delayMs: Int = 0, modifier: Modifier = Modifier, content: @Composable
     ) { content() }
 }
 
-/** Colored monogram tile used for bank/wallet providers. */
+/** Real bank/wallet logo (fetched from the institution domain) with the
+ *  colored monogram tile as automatic fallback. */
 @Composable
-fun ProviderTile(initials: String, colorArgb: Long, size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun ProviderTile(
+    initials: String,
+    colorArgb: Long,
+    size: Dp = 44.dp,
+    modifier: Modifier = Modifier,
+    domain: String? = null,
+    name: String? = null,
+) {
+    var logoFailed by remember(domain) { mutableStateOf(false) }
+    if (!domain.isNullOrBlank() && !logoFailed) {
+        AsyncImage(
+            model = "https://www.google.com/s2/favicons?domain=$domain&sz=128",
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(size * 0.28f))
+                .background(androidx.compose.ui.graphics.Color.White)
+                .border(1.dp, androidx.compose.ui.graphics.Color(0xFFE2E8F0), RoundedCornerShape(size * 0.28f))
+                .padding(size * 0.1f),
+            onError = { logoFailed = true },
+        )
+        return
+    }
     val base = androidx.compose.ui.graphics.Color(colorArgb)
     val dark = androidx.compose.ui.graphics.Color(base.red * 0.68f, base.green * 0.68f, base.blue * 0.68f, 1f)
     Box(

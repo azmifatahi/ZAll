@@ -25,6 +25,7 @@ import {
   TelegramIcon, UserIcon, WalletIcon, WhatsAppIcon, XIcon,
 } from '../icons';
 import { providerDisplay } from '../providers';
+import ProviderTile from '../ProviderTile';
 
 function whatsappUrl(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '').replace(/^00/, '');
@@ -94,6 +95,8 @@ export default function PublicProfilePage({ username }: { username: string }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [trName, setTrName] = useState('');
+  const [trRecName, setTrRecName] = useState('');
+  const [trRecAccount, setTrRecAccount] = useState('');
   const [trAmount, setTrAmount] = useState('');
   const [trNote, setTrNote] = useState('');
   const [trFile, setTrFile] = useState<File | null>(null);
@@ -208,7 +211,10 @@ export default function PublicProfilePage({ username }: { username: string }) {
     try {
       const url = await uploadReceiptAnonymous(profile.id, trFile);
       const note = trNote.trim() || null;
-      await submitTransferReceipt(profile.id, trName.trim(), trAmount.trim(), note, url);
+      await submitTransferReceipt(profile.id, trName.trim(), trAmount.trim(), note, url, {
+        recipientName: trRecName.trim(),
+        recipientAccount: trRecAccount.trim(),
+      });
       const msg =
         `إشعار تحويل جديد عبر ZAll%0A` +
         `الاسم: ${trName.trim()}%0Aالمبلغ: ${trAmount.trim()}` +
@@ -342,7 +348,7 @@ export default function PublicProfilePage({ username }: { username: string }) {
           <h2 className="sec-title"><span className="sec-ic amber">{bank.kind === 'wallet' ? <WalletIcon size={20} /> : <BankIcon size={20} />}</span>{bank.kind === 'wallet' ? 'بيانات المحفظة الإلكترونية' : 'بيانات التحويل البنكي'}</h2>
           {bankDisplay && (
             <div className="provider-chip">
-              <span className="mono-tile" style={{ '--tone': bankDisplay.color } as CSSProperties}>{bankDisplay.initials}</span>
+              <ProviderTile initials={bankDisplay.initials} color={bankDisplay.color} domain={bankDisplay.domain} size={52} name={bankDisplay.label} />
               <strong>{bankDisplay.label}</strong>
               <span className="kind-tag">{bank.kind === 'wallet' ? 'محفظة إلكترونية' : 'حساب بنكي'}</span>
             </div>
@@ -400,8 +406,8 @@ export default function PublicProfilePage({ username }: { username: string }) {
           ) : (
             <>
               <p style={{ color: 'var(--ink-soft)', marginTop: 0, lineHeight: 1.85 }}>
-                بعد التحويل ارفع لقطة الإشعار هنا — تصل مباشرة إلى صاحب البروفايل في تطبيقه
-                (مع تنبيه «تحويل جديد»)، ويمكنك أيضاً إخطاره فوراً عبر واتساب أو الإيميل بعد الإرسال.
+                بعد التحويل ارفع لقطة الإشعار هنا — تصل مباشرة إلى صاحب البروفايل في قسم «التحويلات»
+                داخل تطبيقه، ويصله تلقائياً إشعار واتساب من النظام (لا حاجة لإرساله يدوياً).
               </p>
               <div className="field">
                 <label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>اسمك الكامل</label>
@@ -410,6 +416,18 @@ export default function PublicProfilePage({ username }: { username: string }) {
               <div className="field">
                 <label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>المبلغ المحوَّل</label>
                 <input type="text" dir="ltr" value={trAmount} onChange={(e) => setTrAmount(e.target.value)} placeholder="مثال: 150,000 SDG" />
+              </div>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><UserIcon size={18} /></span>اسم المستلم كما في الإشعار</label>
+                <input type="text" value={trRecName} onChange={(e) => setTrRecName(e.target.value)} placeholder="مثال: محمد عبدالله" />
+              </div>
+              <div className="field">
+                <label className="lbl-row"><span className="lbl-ic"><CardIcon size={18} /></span>رقم الحساب / IBAN / رقم هاتف المستلم كما في الإشعار</label>
+                <input type="text" dir="ltr" value={trRecAccount} onChange={(e) => setTrRecAccount(e.target.value)} placeholder="مثال: SD... أو 0912345678" />
+                <p style={{ color: 'var(--ink-soft)', fontSize: '.84rem', margin: '6px 0 0', lineHeight: 1.7 }}>
+                  يفحص النظام تلقائياً مطابقة هذه البيانات لحساب المستلم المضبوط — إذا لم تطابق،
+                  يظهر له تنبيه أمان «قد يكون احتيال».
+                </p>
               </div>
               <div className="field">
                 <label className="lbl-row"><span className="lbl-ic"><EditIcon size={18} /></span>ملاحظة (اختياري)</label>
@@ -421,7 +439,7 @@ export default function PublicProfilePage({ username }: { username: string }) {
               </div>
               {trError && <div className="error-box" style={{ marginTop: 0 }}>{trError}</div>}
               <button type="button" className="btn" disabled={trBusy} onClick={() => void submitTransfer()} style={{ width: '100%' }}>
-                <ReceiptIcon size={19} />{trBusy ? 'جارٍ إرسال الإشعار…' : 'إرسال إشعار التحويل'}
+                <ReceiptIcon size={19} />{trBusy ? 'جارٍ إرسال الإشعار…' : 'إرسال التحويل'}
               </button>
             </>
           )}

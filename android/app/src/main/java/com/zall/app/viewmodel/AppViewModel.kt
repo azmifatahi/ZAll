@@ -22,6 +22,7 @@ import com.zall.app.data.Session
 import com.zall.app.data.SessionStore
 import com.zall.app.data.ShareModeDto
 import com.zall.app.data.TransferReceiptDto
+import com.zall.app.data.TransferRecipientDto
 import com.zall.app.data.UserFileDto
 import com.zall.app.BuildConfig
 import com.zall.app.nfc.NfcTagWriter
@@ -216,6 +217,100 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ------------------------------------------------- outgoing transfers + sending
+    private val _sentTransfers = MutableStateFlow<List<TransferReceiptDto>>(emptyList())
+    val sentTransfers: StateFlow<List<TransferReceiptDto>> = _sentTransfers
+
+    private val _recipientHits = MutableStateFlow<List<TransferRecipientDto>>(emptyList())
+    val recipientHits: StateFlow<List<TransferRecipientDto>> = _recipientHits
+
+    private val _searchingRecipient = MutableStateFlow(false)
+    val searchingRecipient: StateFlow<Boolean> = _searchingRecipient
+
+    private val _sendingTransfer = MutableStateFlow(false)
+    val sendingTransfer: StateFlow<Boolean> = _sendingTransfer
+
+    fun refreshSentTransfers() {
+        val s = _session.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { backend.getSentTransfers(s.accessToken, s.userId) }
+                .onSuccess { _sentTransfers.value = it }
+        }
+    }
+
+    /** Auto-match / search a ZAll user by account, IBAN, phone, username or name. */
+    fun searchRecipient(query: String) {
+        val s = _session.value ?: return
+        val q = query.trim()
+        if (q.length < 2) {
+            _recipientHits.value = emptyList()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _searchingRecipient.value = true
+            runCatching { backend.findRecipient(s.accessToken, q) }
+                .onSuccess { _recipientHits.value = it }
+                .onFailure { _recipientHits.value = emptyList() }
+            _searchingRecipient.value = false
+        }
+    }
+
+    fun clearRecipientHits() {
+        _recipientHits.value = emptyList()
+    }
+
+    /**
+     * Sends a transfer to a chosen ZAll user: compresses + uploads the
+     * receipt image into THEIR receipts folder, inserts the ledger row
+     * (server auto-matches the data and fires the WhatsApp alert), then
+     * refreshes my outgoing list.
+     */
+    fun sendTransferToUser(
+        recipient: TransferRecipientDto,
+        amount: String,
+        note: String?,
+        recipientName: String?,
+        recipientAccount: String?,
+        receiptUri: Uri,
+    ) {
+        val s = _session.value ?: return
+        if (amount.isBlank()) return
+        viewModelScope.launch {
+            _sendingTransfer.value = true
+            try {
+                val isPdf = getApplication<Application>().contentResolver.getType(receiptUri)
+                    ?.contains("pdf") == true
+                val bytes = if (isPdf) readUri(receiptUri).first else compressImage(receiptUri)
+                val url = backend.uploadObject(
+                    token = s.accessToken,
+                    userId = recipient.profileId, // receipts bucket: <profile_id>/<uuid>
+                    bucket = "receipts",
+                    bytes = bytes,
+                    mimeType = if (isPdf) "application/pdf" else "image/jpeg",
+                    extension = if (isPdf) "pdf" else "jpg",
+                )
+                backend.submitTransfer(
+                    token = s.accessToken,
+                    recipientProfileId = recipient.profileId,
+                    senderUserId = s.userId,
+                    senderName = _profile.value?.displayName?.takeIf { it.isNotBlank() }
+                        ?: s.email.substringBefore("@"),
+                    amount = amount.trim(),
+                    note = note?.takeIf { it.isNotBlank() },
+                    receiptUrl = url,
+                    recipientName = recipientName?.takeIf { it.isNotBlank() },
+                    recipientAccount = recipientAccount?.takeIf { it.isNotBlank() },
+                )
+                _message.value = "تم إرسال التحويل — وصل المستلم داخل تطبيقه مع إشعار واتساب تلقائي"
+                refreshSentTransfers()
+            } catch (e: Exception) {
+                _message.value = "فشل إرسال التحويل: ${e.message}"
+            } finally {
+                _sendingTransfer.value = false
+            }
+        }
+    }
+
     fun consumeMessage() {
         _message.value = null
     }
@@ -338,6 +433,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _files.value = backend.getFiles(s.accessToken, s.userId)
                 runCatching { backend.getTransfers(s.accessToken, s.userId) }
                     .onSuccess { publishTransfers(it) }
+                runCatching { backend.getSentTransfers(s.accessToken, s.userId) }
+                    .onSuccess { _sentTransfers.value = it }
                 refreshNfcCache()
             } catch (e: Exception) {
                 _message.value = "تعذر تحميل البيانات: ${e.message}"

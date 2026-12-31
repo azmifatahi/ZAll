@@ -286,7 +286,7 @@ fun EditorScreen(vm: AppViewModel) {
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProviderTile(providerTileInitials, providerTileColor, size = 42.dp)
+                    ProviderTile(providerTileInitials, providerTileColor, size = 42.dp, domain = selectedProvider?.domain, name = selectedProvider?.nameAr)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(providerLabel, fontWeight = FontWeight.SemiBold)
@@ -305,7 +305,7 @@ fun EditorScreen(vm: AppViewModel) {
                         DropdownMenuItem(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProviderTile(provider.initials, provider.color, size = 38.dp)
+                                    ProviderTile(provider.initials, provider.color, size = 38.dp, domain = provider.domain, name = provider.nameAr)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(provider.nameAr, fontWeight = FontWeight.SemiBold)

@@ -119,6 +119,11 @@ export interface UserFile {
 export interface TransferReceipt {
   id: string;
   profile_id: string;
+  sender_user_id?: string | null;
+  recipient_name?: string | null;
+  recipient_account?: string | null;
+  match_status?: 'matched' | 'unmatched' | 'unknown';
+  amount_value?: number | null;
   sender_name: string;
   amount: string;
   note: string | null;

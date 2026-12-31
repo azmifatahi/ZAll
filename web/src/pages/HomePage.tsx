@@ -13,6 +13,7 @@ import {
   WhatsAppIcon,
 } from '../icons';
 import { PROVIDERS } from '../providers';
+import ProviderTile from '../ProviderTile';
 
 const rise = (d: string) => ({ '--d': d }) as CSSProperties;
 
@@ -78,7 +79,7 @@ export default function HomePage() {
         <div className="marquee-track">
           {[...PROVIDERS, ...PROVIDERS].map((p, i) => (
             <span key={i} className="mq-item">
-              <span className="mono-tile" style={{ '--tone': p.color } as CSSProperties}>{p.initials}</span>
+              <ProviderTile provider={p} size={34} />
               {p.nameAr}
             </span>
           ))}

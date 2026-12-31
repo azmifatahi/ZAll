@@ -38,6 +38,7 @@ import {
   providersOfKind,
   type ProviderKind,
 } from '../providers';
+import ProviderTile from '../ProviderTile';
 
 /**
  * "Web profile builder" — the data-entry link.
@@ -528,7 +529,7 @@ export default function EditProfilePage() {
         <div className="field">
           <label className="lbl-row"><span className="lbl-ic">{bankKind === 'wallet' ? <WalletIcon size={18} /> : <BankIcon size={18} />}</span>{bankKind === 'wallet' ? 'اختر المحفظة / التطبيق' : 'اختر البنك'}</label>
           <div className="provider-row">
-            <span className="mono-tile big" style={{ '--tone': providerPreview.color } as CSSProperties}>{providerPreview.initials}</span>
+            <ProviderTile initials={providerPreview.initials} color={providerPreview.color} domain={providerPreview.domain} size={56} name={providerPreview.label} />
             <select value={providerId} onChange={(e) => setProviderId(e.target.value)}>
               <option value={CUSTOM_PROVIDER_ID}>{bankKind === 'wallet' ? 'أخرى — اكتب الاسم يدوياً' : 'بنك آخر — اكتب الاسم يدوياً'}</option>
               {kindProviders.map((p) => (
@@ -587,7 +588,12 @@ export default function EditProfilePage() {
 
       {/* Share modes */}
       <div className="form-card">
-        <h2 className="sec-title"><span className="sec-ic amber"><ReceiptIcon size={20} /></span>إشعارات تحويل واردة</h2>
+        <h2 className="sec-title"><span className="sec-ic amber"><ReceiptIcon size={20} /></span>التحويلات</h2>
+        <p style={{ marginTop: 0 }}>
+          <a className="btn" href={`${import.meta.env.BASE_URL}transfers`}>
+            <ReceiptIcon size={18} />فتح مركز التحويلات (وارد + صادر + كشف حساب)
+          </a>
+        </p>
         <p style={{ color: 'var(--ink-soft)', lineHeight: 1.8 }}>
           عندما يحوّل لك شخص مبلغاً ويرفع صورة الإشعار من بروفايلك العام، تظهر هنا مباشرة
           (وتظهر أيضاً في تطبيقك مع تنبيه). يتفعّل هذا القسم تلقائياً عند حفظ بيانات البنك/المحفظة أعلاه.
