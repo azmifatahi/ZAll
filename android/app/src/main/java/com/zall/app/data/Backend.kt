@@ -240,11 +240,16 @@ class Backend(private val appContext: Context) {
         recipientName: String?,
         recipientAccount: String?,
     ): String? {
+        // Client-generated id + return=minimal: asking PostgREST to return
+        // the row makes Postgres apply SELECT policies to it (42501 trap
+        // for rows the caller cannot see). We already know the id.
+        val newId = java.util.UUID.randomUUID().toString()
         val resp = http.post("$baseUrl/rest/v1/transfer_receipts") {
             header(HttpHeaders.Authorization, "Bearer $token")
-            header("Prefer", "return=representation")
+            header("Prefer", "return=minimal")
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
+                put("id", newId)
                 put("profile_id", recipientProfileId)
                 put("sender_user_id", senderUserId)
                 put("sender_name", senderName)
@@ -258,12 +263,8 @@ class Backend(private val appContext: Context) {
         if (!resp.status.isSuccess()) {
             throw Exception("فشل إرسال التحويل (${resp.status.value}): ${resp.bodyAsText().take(300)}")
         }
-        val id = runCatching {
-            jsonConfig.parseToJsonElement(resp.bodyAsText()).jsonObject["id"]
-                ?.jsonPrimitive?.contentOrNull
-        }.getOrNull()
-        if (id != null) notifyTransfer(id)
-        return id
+        notifyTransfer(newId)
+        return newId
     }
 
     /** Fire-and-forget automatic WhatsApp notification to the recipient. */
