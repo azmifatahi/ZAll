@@ -407,15 +407,22 @@ export async function submitTransferReceipt(
   receiptUrl: string,
   opts?: { recipientName?: string; recipientAccount?: string; senderUserId?: string; token?: string },
 ): Promise<string | null> {
+  // The id is generated client-side and Prefer is return=minimal on
+  // purpose: with return=representation PostgreSQL applies the SELECT
+  // policies to the inserted row, and an anonymous visitor cannot "see"
+  // the new row (owner/sender policies only) — the whole insert then
+  // fails with 42501 "new row violates row-level security policy".
+  const id = crypto.randomUUID();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/transfer_receipts`, {
     method: 'POST',
     headers: {
       apikey: ANON_KEY,
       Authorization: `Bearer ${opts?.token ?? ANON_KEY}`,
       'Content-Type': 'application/json',
-      Prefer: 'return=representation',
+      Prefer: 'return=minimal',
     },
     body: JSON.stringify({
+      id,
       profile_id: profileId,
       sender_name: senderName,
       amount,
@@ -427,9 +434,7 @@ export async function submitTransferReceipt(
     }),
   });
   if (!res.ok) throw new Error(`فشل إرسال الإشعار (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  const rows = (await res.json().catch(() => [])) as Array<{ id?: string }>;
-  const id = Array.isArray(rows) ? rows[0]?.id ?? null : null;
-  if (id) void notifyTransfer(id).catch(() => undefined); // automatic system WhatsApp alert
+  void notifyTransfer(id).catch(() => undefined); // automatic system WhatsApp alert
   return id;
 }
 
