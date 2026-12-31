@@ -405,14 +405,15 @@ export async function submitTransferReceipt(
   amount: string,
   note: string | null,
   receiptUrl: string,
-): Promise<void> {
+  opts?: { recipientName?: string; recipientAccount?: string; senderUserId?: string; token?: string },
+): Promise<string | null> {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/transfer_receipts`, {
     method: 'POST',
     headers: {
       apikey: ANON_KEY,
-      Authorization: `Bearer ${ANON_KEY}`,
+      Authorization: `Bearer ${opts?.token ?? ANON_KEY}`,
       'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
+      Prefer: 'return=representation',
     },
     body: JSON.stringify({
       profile_id: profileId,
@@ -420,14 +421,21 @@ export async function submitTransferReceipt(
       amount,
       note,
       receipt_url: receiptUrl,
+      recipient_name: opts?.recipientName || null,
+      recipient_account: opts?.recipientAccount || null,
+      sender_user_id: opts?.senderUserId ?? null,
     }),
   });
   if (!res.ok) throw new Error(`فشل إرسال الإشعار (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  const rows = (await res.json().catch(() => [])) as Array<{ id?: string }>;
+  const id = Array.isArray(rows) ? rows[0]?.id ?? null : null;
+  if (id) void notifyTransfer(id).catch(() => undefined); // automatic system WhatsApp alert
+  return id;
 }
 
 export async function getMyTransfers(s: Session): Promise<TransferReceipt[]> {
   return request<TransferReceipt[]>(
-    `/rest/v1/transfer_receipts?profile_id=eq.${s.user_id}&order=created_at.desc&limit=50`,
+    `/rest/v1/transfer_receipts?profile_id=eq.${s.user_id}&order=created_at.desc&limit=300`,
     {},
     s.access_token,
   );
@@ -491,3 +499,44 @@ export async function addFileRecord(
 
 // kept for symmetry with request() call sites that pass owner options
 export { ownerHeaders };
+
+// Fire-and-forget: triggers the automatic WhatsApp alert (Edge Function
+// transfer-notify). Failure here never blocks the transfer itself — the
+// recipient still gets it instantly in-app with a badge.
+export async function notifyTransfer(transferId: string): Promise<void> {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/transfer-notify`, {
+    method: 'POST',
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transfer_id: transferId }),
+  });
+  if (!res.ok) throw new Error(`notify ${res.status}`);
+}
+
+// Outgoing transfers (rows where I am the sender) for the transfers center.
+export async function getSentTransfers(s: Session): Promise<TransferReceipt[]> {
+  return request<TransferReceipt[]>(
+    `/rest/v1/transfer_receipts?sender_user_id=eq.${s.user_id}&order=created_at.desc&limit=200`,
+    {},
+    s.access_token,
+  );
+}
+
+export interface TransferRecipientHit {
+  profile_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bank_kind: string | null;
+  bank_provider: string | null;
+  matched_on: string;
+}
+
+// Auto-match / search: find a ZAll user by account number, IBAN, phone,
+// WhatsApp, username or name (server-side, authenticated only).
+export async function findTransferRecipient(s: Session, query: string): Promise<TransferRecipientHit[]> {
+  return request<TransferRecipientHit[]>(
+    '/rest/v1/rpc/find_transfer_recipient',
+    { method: 'POST', body: JSON.stringify({ p_query: query }) },
+    s.access_token,
+  );
+}

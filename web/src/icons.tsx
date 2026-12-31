@@ -270,3 +270,17 @@ export const SparklesIcon = (p: IconProps) => (
     <path d="M19 15l.8 2 2 .8-2 .8L19 20.6l-.8-2-2-.8 2-.8L19 15zM5 16.5l.6 1.5 1.5.6-1.5.6L5 20.7l-.6-1.5-1.5-.6 1.5-.6L5 16.5z" />
   </Stroke>
 );
+
+export const SearchIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="M15.3 15.3 21 21" />
+  </Stroke>
+);
+
+export const TrashIcon = (p: IconProps) => (
+  <Stroke {...p}>
+    <path d="M4 7h16M9.5 7V4.8A.8.8 0 0 1 10.3 4h3.4a.8.8 0 0 1 .8.8V7M6.5 7l.9 12.2A2 2 0 0 0 9.4 21h5.2a2 2 0 0 0 2-1.8L17.5 7" />
+    <path d="M10 11v5M14 11v5" />
+  </Stroke>
+);

@@ -49,6 +49,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
@@ -85,7 +87,7 @@ import com.zall.app.viewmodel.AppViewModel
  * temporary bank-link generator, and the view counter.
  */
 @Composable
-fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
+fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit, onGoToTransfers: () -> Unit = {}) {
     val profile by vm.profile.collectAsState()
     val modes by vm.modes.collectAsState()
     val context = LocalContext.current
@@ -99,6 +101,7 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
     val latestVersionName by vm.latestVersionName.collectAsState()
     val transfers by vm.transfers.collectAsState()
     val unreadTransfers by vm.unreadTransfers.collectAsState()
+    val sentTransfers by vm.sentTransfers.collectAsState()
 
     // Silent auto-update check on dashboard open (GitHub Release version.json)
     LaunchedEffect(Unit) { vm.checkForUpdate(manual = false) }
@@ -200,18 +203,27 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
             }
         }
 
-        if (transfers.isNotEmpty()) {
-            SectionCard("إشعارات تحويل واردة", icon = Icons.Filled.Notifications) {
+        val recentTx = remember(transfers, sentTransfers) {
+            (transfers.map { it to true } + sentTransfers.map { it to false })
+                .sortedByDescending { it.first.createdAt }
+                .take(5)
+        }
+        if (recentTx.isNotEmpty()) {
+            SectionCard("التحويلات", icon = Icons.Filled.SwapHoriz) {
                 Text(
-                    if (unreadTransfers > 0) "لديك $unreadTransfers إشعار جديد لم تتم مشاهدته بعد — اضغط «عرض الإشعار» لفتح الصورة وتأكيد الاستلام."
-                    else "كل الإشعارات تمت مشاهدتها.",
+                    if (unreadTransfers > 0) "لديك $unreadTransfers تحويل وارد جديد لم تتم مشاهدته بعد."
+                    else "آخر ٥ عمليات — وارداً وصادراً.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                transfers.take(6).forEach { tr ->
+                recentTx.forEach { (tr, isIn) ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onGoToTransfers() }
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -219,22 +231,25 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                                 .size(46.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (tr.seen) MaterialTheme.colorScheme.surfaceVariant
-                                    else MaterialTheme.colorScheme.primaryContainer,
+                                    if (isIn) Color(0xFFDCFCE7) else Color(0xFFEDE9FE),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                tr.senderName.trim().firstOrNull()?.toString() ?: "؟",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                            Icon(
+                                if (isIn) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                                contentDescription = if (isIn) "وارد" else "صادر",
+                                tint = if (isIn) Color(0xFF16A34A) else Color(0xFF7C3AED),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr.senderName, fontWeight = FontWeight.SemiBold)
-                                if (!tr.seen) {
+                                Text(
+                                    if (isIn) tr.senderName else (tr.recipientName ?: "مستخدم ZAll"),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (isIn && !tr.seen) {
                                     Spacer(Modifier.width(6.dp))
                                     Box(
                                         Modifier
@@ -245,6 +260,10 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                                         Text("جديد", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                                if (tr.matchStatus == "unmatched") {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("⚠ غير مطابقة", color = Color(0xFFDC2626), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Text(tr.amount, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             Text(
@@ -253,25 +272,19 @@ fun HomeScreen(vm: AppViewModel, onGoToEditor: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = {
-                            vm.markTransferSeen(tr.id)
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tr.receiptUrl)))
-                        }) { Text("عرض الإشعار") }
+                        Text(if (isIn) "وارد" else "صادر", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                     }
                 }
-                if (transfers.size > 6) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "و${transfers.size - 6} إشعاراً آخر — القائمة الكاملة في محرر الويب.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 OutlinedButton(
-                    onClick = { vm.refreshTransfers() },
+                    onClick = onGoToTransfers,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("تحديث قائمة الإشعارات") }
+                ) { Text("فتح مركز التحويلات") }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { vm.refreshTransfers(); vm.refreshSentTransfers() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("تحديث قائمة التحويلات") }
             }
         }
 

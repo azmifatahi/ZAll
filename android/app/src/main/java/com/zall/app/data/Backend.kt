@@ -207,9 +207,77 @@ class Backend(private val appContext: Context) {
     // ------------------------------------------------- transfer receipts (owner)
 
     suspend fun getTransfers(token: String, userId: String): List<TransferReceiptDto> =
-        http.get("$baseUrl/rest/v1/transfer_receipts?profile_id=eq.$userId&order=created_at.desc&limit=50") {
+        http.get("$baseUrl/rest/v1/transfer_receipts?profile_id=eq.$userId&order=created_at.desc&limit=300") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }.body()
+
+    /** Transfers I sent to other ZAll users (outgoing side of the ledger). */
+    suspend fun getSentTransfers(token: String, userId: String): List<TransferReceiptDto> =
+        http.get("$baseUrl/rest/v1/transfer_receipts?sender_user_id=eq.$userId&order=created_at.desc&limit=300") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.body()
+
+    /** Auto-match/search: find a ZAll user by account, IBAN, phone or name. */
+    suspend fun findRecipient(token: String, query: String): List<TransferRecipientDto> =
+        http.post("$baseUrl/rest/v1/rpc/find_transfer_recipient") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("p_query", query) })
+        }.body()
+
+    /**
+     * Inserts a sent transfer and fires the automatic WhatsApp alert
+     * (Edge Function transfer-notify). Returns the new row id.
+     */
+    suspend fun submitTransfer(
+        token: String,
+        recipientProfileId: String,
+        senderUserId: String,
+        senderName: String,
+        amount: String,
+        note: String?,
+        receiptUrl: String,
+        recipientName: String?,
+        recipientAccount: String?,
+    ): String? {
+        val resp = http.post("$baseUrl/rest/v1/transfer_receipts") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header("Prefer", "return=representation")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("profile_id", recipientProfileId)
+                put("sender_user_id", senderUserId)
+                put("sender_name", senderName)
+                put("amount", amount)
+                put("note", note)
+                put("receipt_url", receiptUrl)
+                put("recipient_name", recipientName)
+                put("recipient_account", recipientAccount)
+            })
+        }
+        if (!resp.status.isSuccess()) {
+            throw Exception("فشل إرسال التحويل (${resp.status.value}): ${resp.bodyAsText().take(300)}")
+        }
+        val id = runCatching {
+            jsonConfig.parseToJsonElement(resp.bodyAsText()).jsonObject["id"]
+                ?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        if (id != null) notifyTransfer(id)
+        return id
+    }
+
+    /** Fire-and-forget automatic WhatsApp notification to the recipient. */
+    private suspend fun notifyTransfer(transferId: String) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                http.post("$baseUrl/functions/v1/transfer-notify") {
+                    header(HttpHeaders.Authorization, "Bearer $anonKey")
+                    contentType(ContentType.Application.Json)
+                    setBody(buildJsonObject { put("transfer_id", transferId) })
+                }
+            }
+        }
+    }
 
     suspend fun markTransferSeen(token: String, receiptId: String) {
         val resp = http.patch("$baseUrl/rest/v1/transfer_receipts?id=eq.$receiptId") {

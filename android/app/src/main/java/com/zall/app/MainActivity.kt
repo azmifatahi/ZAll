@@ -1,6 +1,11 @@
 package com.zall.app
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.nfc.NfcAdapter
 import android.nfc.Tag
@@ -8,7 +13,13 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -66,6 +77,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Nfc
 import com.zall.app.ui.screens.AuthScreen
@@ -73,6 +85,7 @@ import com.zall.app.ui.screens.EditorScreen
 import com.zall.app.ui.screens.HomeScreen
 import com.zall.app.ui.screens.MediaScreen
 import com.zall.app.ui.screens.MoreScreen
+import com.zall.app.ui.screens.TransfersScreen
 import com.zall.app.ui.screens.NfcToolsScreen
 import com.zall.app.ui.theme.ZAllTheme
 import com.zall.app.viewmodel.AppViewModel
@@ -82,6 +95,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab("الرئيسية", Icons.Filled.Home),
+    Tab("التحويلات", Icons.Filled.SwapHoriz),
     Tab("البروفايل", Icons.Filled.Edit),
     Tab("الوسائط", Icons.Filled.PhotoLibrary),
     Tab("NFC و QR", Icons.Filled.Nfc),
@@ -199,6 +213,25 @@ class MainActivity : ComponentActivity() {
         }
 
         val unreadTransfers by vm.unreadTransfers.collectAsState()
+
+        // Phone notification (with count) whenever new transfers arrive.
+        val notifContext = LocalContext.current
+        var prevUnread by remember { mutableIntStateOf(-1) }
+        val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        LaunchedEffect(Unit) {
+            ensureTransferChannel(notifContext)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(notifContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                runCatching { notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+        LaunchedEffect(unreadTransfers) {
+            if (prevUnread >= 0 && unreadTransfers > prevUnread) {
+                postTransferNotification(notifContext, unreadTransfers)
+            }
+            prevUnread = unreadTransfers
+        }
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             containerColor = MaterialTheme.colorScheme.background,
@@ -221,10 +254,11 @@ class MainActivity : ComponentActivity() {
                     label = "tabContent",
                 ) { index ->
                     when (index) {
-                        0 -> HomeScreen(vm, onGoToEditor = { tabIndex = 1 })
-                        1 -> EditorScreen(vm)
-                        2 -> MediaScreen(vm)
-                        3 -> NfcToolsScreen(vm)
+                        0 -> HomeScreen(vm, onGoToEditor = { tabIndex = 2 }, onGoToTransfers = { tabIndex = 1 })
+                        1 -> TransfersScreen(vm)
+                        2 -> EditorScreen(vm)
+                        3 -> MediaScreen(vm)
+                        4 -> NfcToolsScreen(vm)
                         else -> MoreScreen(vm)
                     }
                 }
@@ -296,7 +330,7 @@ private fun ZAllBottomBar(selectedIndex: Int, onSelect: (Int) -> Unit, unreadTra
                                 tint = iconColor,
                                 modifier = Modifier.size(23.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                             )
-                            if (index == 0 && unreadTransfers > 0) {
+                            if (index == 1 && unreadTransfers > 0) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
@@ -328,5 +362,47 @@ private fun ZAllBottomBar(selectedIndex: Int, onSelect: (Int) -> Unit, unreadTra
                 }
             }
         }
+    }
+}
+
+/** Local notification channel for incoming-transfer alerts. */
+private fun ensureTransferChannel(ctx: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel("zall_transfers") == null) {
+            nm.createNotificationChannel(
+                NotificationChannel("zall_transfers", "تحويلات ZAll", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "تنبيهات التحويلات الواردة الجديدة"
+                },
+            )
+        }
+    }
+}
+
+/** Posts a phone notification (with the unread count) for new transfers. */
+private fun postTransferNotification(ctx: Context, count: Int) {
+    runCatching {
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            ctx, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = if (count == 1) {
+            "وصلك تحويل جديد — افتح قسم «التحويلات» لعرض الإشعار"
+        } else {
+            "لديك $count تحويلات واردة جديدة — افتح قسم «التحويلات»"
+        }
+        val notif = NotificationCompat.Builder(ctx, "zall_transfers")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("تحويل جديد في ZAll")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(1001, notif)
     }
 }
